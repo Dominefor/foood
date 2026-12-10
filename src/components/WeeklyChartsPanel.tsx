@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { BarChart3 } from 'lucide-react';
+import { BarChart3, Sparkles } from 'lucide-react';
 import type { DailyLog, UserProfile } from '../types';
 import { addDaysToKey } from '../utils/storage';
 import { playBambooTapSound } from '../utils/sounds';
@@ -9,6 +9,7 @@ interface WeeklyChartsPanelProps {
   profile: UserProfile;
   selectedDate: string;
   onSelectDate: (date: string) => void;
+  embedded?: boolean;
 }
 
 type ChartMetric = 'calories' | 'water' | 'fiber' | 'satFat';
@@ -58,11 +59,21 @@ const METRIC_META: Record<
   },
 };
 
+function pluralRu(n: number, one: string, few: string, many: string): string {
+  const mod100 = n % 100;
+  const mod10 = n % 10;
+  if (mod100 >= 11 && mod100 <= 14) return many;
+  if (mod10 === 1) return one;
+  if (mod10 >= 2 && mod10 <= 4) return few;
+  return many;
+}
+
 export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
   logs,
   profile,
   selectedDate,
   onSelectDate,
+  embedded = false,
 }) => {
   const [metric, setMetric] = useState<ChartMetric>('calories');
   const [focusedIdx, setFocusedIdx] = useState<number>(6);
@@ -77,6 +88,9 @@ export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
       water: number;
       fiber: number;
       satFat: number;
+      winsCount: number;
+      workoutsCount: number;
+      entriesCount: number;
       hasEntries: boolean;
     }[] = [];
 
@@ -85,7 +99,8 @@ export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
       const [y, m, d] = dateKey.split('-').map(Number);
       const dt = new Date(y, m - 1, d);
       const log = logs[dateKey];
-      const sums = (log?.entries || []).reduce(
+      const entries = log?.entries || [];
+      const sums = entries.reduce(
         (acc, e) => ({
           calories: acc.calories + e.calories,
           fiber: acc.fiber + e.fiber,
@@ -101,11 +116,50 @@ export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
         water: Math.round(log?.waterMl || 0),
         fiber: Math.round(sums.fiber * 10) / 10,
         satFat: Math.round(sums.satFat * 10) / 10,
-        hasEntries: (log?.entries?.length || 0) > 0 || (log?.waterMl || 0) > 0,
+        winsCount: log?.feelGoodWins?.length || 0,
+        workoutsCount: log?.completedWorkouts?.length || 0,
+        entriesCount: entries.length,
+        hasEntries: entries.length > 0 || (log?.waterMl || 0) > 0,
       });
     }
     return result;
   }, [logs, selectedDate]);
+
+  const weeklySummary = useMemo(() => {
+    const waterDays = days.filter((d) => d.water >= profile.waterTargetMl * 0.75).length;
+    const fiberOrFoodDays = days.filter((d) => d.fiber >= 18 || d.calories >= 900).length;
+    const totalWins = days.reduce((s, d) => s + d.winsCount, 0);
+    const totalWorkouts = days.reduce((s, d) => s + d.workoutsCount, 0);
+
+    const highlights: string[] = [];
+    if (waterDays > 0) {
+      highlights.push(
+        `хороший водный баланс ${waterDays} ${pluralRu(waterDays, 'день', 'дня', 'дней')}`
+      );
+    }
+    if (fiberOrFoodDays > 0) {
+      highlights.push(
+        `осознанная тарелка с клетчаткой ${fiberOrFoodDays} ${pluralRu(fiberOrFoodDays, 'день', 'дня', 'дней')}`
+      );
+    }
+    if (totalWins > 0) {
+      highlights.push(
+        `${totalWins} ${pluralRu(totalWins, 'победа заботы о себе', 'победы заботы о себе', 'побед заботы о себе')}`
+      );
+    }
+    if (totalWorkouts > 0) {
+      highlights.push(
+        `${totalWorkouts} ${pluralRu(totalWorkouts, 'мягкая разминка', 'мягкие разминки', 'мягких разминок')}`
+      );
+    }
+
+    const message =
+      highlights.length === 0
+        ? 'Эта неделя только начинается — даже стакан воды, тёплый обед или галочка благодарности уже станут мягким шагом к лёгкости.'
+        : `Ты большая молодец: за эти 7 дней у тебя ${highlights.join(', ')}. Именно из такого бережного ритма без срывов и строится устойчивый результат.`;
+
+    return { waterDays, fiberOrFoodDays, totalWins, totalWorkouts, message };
+  }, [days, profile.waterTargetMl]);
 
   const target = useMemo(() => {
     if (metric === 'calories') return profile.dailyCalories;
@@ -139,17 +193,66 @@ export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
 
   const targetY = padTop + chartHeight - (target / maxVal) * chartHeight;
 
+  const Wrapper = embedded ? 'div' : 'section';
+  const wrapperClass = embedded
+    ? 'space-y-4 pt-2'
+    : 'rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6 space-y-4';
+
   return (
-    <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6">
+    <Wrapper className={wrapperClass}>
+      {/* Тёплые итоги недели */}
+      <div className="rounded-xl bg-[#FBF8F2] dark:bg-[#121412] border border-[#D4B98C]/40 dark:border-stone-800 p-4 space-y-3">
+        <div className="flex items-start gap-2.5">
+          <Sparkles className="w-4 h-4 text-[#9A7B4F] dark:text-[#D4B98C] shrink-0 mt-0.5" />
+          <div className="min-w-0">
+            <h3 className="text-xs sm:text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+              Тёплые итоги недели
+            </h3>
+            <p className="mt-1 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+              {weeklySummary.message}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+          <div className="rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-200/70 dark:border-stone-800 px-3 py-2">
+            <div className="text-[11px] text-stone-500 dark:text-stone-400">Дней с водой</div>
+            <div className="font-mono-num text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+              {weeklySummary.waterDays} / 7
+            </div>
+          </div>
+          <div className="rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-200/70 dark:border-stone-800 px-3 py-2">
+            <div className="text-[11px] text-stone-500 dark:text-stone-400">Сытых дней</div>
+            <div className="font-mono-num text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+              {weeklySummary.fiberOrFoodDays} / 7
+            </div>
+          </div>
+          <div className="rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-200/70 dark:border-stone-800 px-3 py-2">
+            <div className="text-[11px] text-stone-500 dark:text-stone-400">Побед дня</div>
+            <div className="font-mono-num text-sm font-semibold text-[#4B754A] dark:text-[#85AD84]">
+              {weeklySummary.totalWins}
+            </div>
+          </div>
+          <div className="rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-200/70 dark:border-stone-800 px-3 py-2">
+            <div className="text-[11px] text-stone-500 dark:text-stone-400">Разминок</div>
+            <div className="font-mono-num text-sm font-semibold text-[#9A7B4F] dark:text-[#D4B98C]">
+              {weeklySummary.totalWorkouts}
+            </div>
+          </div>
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-[#D4B98C]">
             <BarChart3 className="w-4 h-4" />
             <span>Твоя неделя в балансе · 7 дней по {focusedDay.dateKey}</span>
           </div>
-          <h2 className="mt-1 font-display text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-            Динамика без давления
-          </h2>
+          {!embedded && (
+            <h2 className="mt-1 font-display text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+              Динамика без давления
+            </h2>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -308,6 +411,6 @@ export const WeeklyChartsPanel: React.FC<WeeklyChartsPanelProps> = ({
           </p>
         </div>
       </div>
-    </section>
+    </Wrapper>
   );
 };

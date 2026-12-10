@@ -160,6 +160,14 @@ export interface FoodEntry {
 
 export type MoodTag = 'light' | 'energetic' | 'cozy' | 'tired' | 'hungry';
 
+export type TodaySectionId =
+  | 'nutrients'
+  | 'moodSnacks'
+  | 'weightWins'
+  | 'evening'
+  | 'weekly'
+  | 'planTip';
+
 export interface DailyLog {
   date: string;
   entries: FoodEntry[];
@@ -169,6 +177,10 @@ export interface DailyLog {
   moodTag?: MoodTag;
   moodNote?: string;
   gentleDayMode?: boolean;
+  weightKg?: number;
+  feelGoodWins?: string[];
+  eveningGratitude?: string;
+  eveningKitchenClosed?: boolean;
 }
 
 export interface PlannedMealSlot {

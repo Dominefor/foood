@@ -3,6 +3,7 @@ import {
   Briefcase,
   CalendarDays,
   Check,
+  ChevronDown,
   Heart,
   Pause,
   Play,
@@ -12,6 +13,7 @@ import {
   Search,
   Share2,
   ShoppingBag,
+  SlidersHorizontal,
   Timer,
   Trash2,
   Utensils,
@@ -76,6 +78,23 @@ const DIFFICULTY_LABELS: Record<RecipeDifficulty, string> = {
   complex: 'Особый',
 };
 
+type MoodEnergyFilter =
+  | 'all'
+  | 'low_energy'
+  | 'warm_cozy'
+  | 'light_dinner'
+  | 'lunchbox'
+  | 'weekend_chef';
+
+const MOOD_ENERGY_OPTIONS: { id: MoodEnergyFilter; label: string }[] = [
+  { id: 'all', label: 'Все блюда' },
+  { id: 'low_energy', label: 'Сил нет · 5–10 мин' },
+  { id: 'warm_cozy', label: 'Хочу согреться' },
+  { id: 'light_dinner', label: 'Лёгкий ужин' },
+  { id: 'lunchbox', label: 'В контейнер на завтра' },
+  { id: 'weekend_chef', label: 'На весь вкус' },
+];
+
 function formatTimerClock(sec: number): string {
   const m = Math.floor(sec / 60);
   const s = sec % 60;
@@ -107,6 +126,8 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   onExportToNotes,
 }) => {
   const [search, setSearch] = useState('');
+  const [moodFilter, setMoodFilter] = useState<MoodEnergyFilter>('all');
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [cuisineFilter, setCuisineFilter] = useState<RecipeCuisine | 'all'>('all');
   const [timeFilter, setTimeFilter] = useState<'all' | 'fast' | 'medium' | 'slow' | 'fav'>('all');
   const [lunchboxOnly, setLunchboxOnly] = useState(false);
@@ -204,6 +225,30 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
         };
       })
       .filter(({ recipe }) => {
+        if (moodFilter === 'low_energy' && recipe.prepTimeMin > 12 && !recipe.cornerStoreSimple)
+          return false;
+        if (
+          moodFilter === 'warm_cozy' &&
+          recipe.category !== 'soup' &&
+          !/суп|мисо|рамен|уха|бульон|каша|овсянк|тёпл|тепл|тушён|рагу|карри|греч/i.test(
+            `${recipe.title} ${recipe.subtitle}`
+          )
+        )
+          return false;
+        if (
+          moodFilter === 'light_dinner' &&
+          ((recipe.category !== 'dinner' && recipe.perServing.calories > 360) ||
+            recipe.perServing.saturatedFat > 2.5)
+        )
+          return false;
+        if (moodFilter === 'lunchbox' && !recipe.lunchboxFriendly) return false;
+        if (
+          moodFilter === 'weekend_chef' &&
+          recipe.difficulty === 'simple' &&
+          recipe.prepTimeMin <= 25
+        )
+          return false;
+
         if (cuisineFilter !== 'all' && recipe.cuisine !== cuisineFilter) return false;
         if (lunchboxOnly && !recipe.lunchboxFriendly) return false;
         if (cornerStoreOnly && !recipe.cornerStoreSimple) return false;
@@ -230,7 +275,34 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
         }
         return 0;
       });
-  }, [recipes, cuisineFilter, lunchboxOnly, cornerStoreOnly, timeFilter, favoriteIds, search, pantrySelection]);
+  }, [
+    recipes,
+    moodFilter,
+    cuisineFilter,
+    lunchboxOnly,
+    cornerStoreOnly,
+    timeFilter,
+    favoriteIds,
+    search,
+    pantrySelection,
+  ]);
+
+  const activeAdvancedCount =
+    (cuisineFilter !== 'all' ? 1 : 0) +
+    (timeFilter !== 'all' ? 1 : 0) +
+    (lunchboxOnly ? 1 : 0) +
+    (cornerStoreOnly ? 1 : 0) +
+    (pantrySelection.length > 0 ? 1 : 0);
+
+  const handleResetAllFilters = () => {
+    playBambooTapSound();
+    setSearch('');
+    setMoodFilter('all');
+    setCuisineFilter('all');
+    setTimeFilter('all');
+    setLunchboxOnly(false);
+    setCornerStoreOnly(false);
+  };
 
   const handleCreateRecipe = (e: React.FormEvent) => {
     e.preventDefault();
@@ -394,171 +466,254 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
         />
       ) : (
         <>
-          {/* Кнопки холодильника и добавления рецепта */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex flex-wrap items-center gap-2.5">
+          {/* Поиск и быстрый фильтр по силам и настроению */}
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Поиск по блюду или продукту (например: гречка, лосось, борщ, тофу)..."
+                  className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-sm text-[#1E211E] dark:text-[#EFECE6] placeholder:text-stone-400"
+                />
+              </div>
               <button
                 type="button"
-                onClick={() => setShowPantryPanel((v) => !v)}
-                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
-                  showPantryPanel || pantrySelection.length > 0
-                    ? 'bg-[#D4B98C] text-[#121412]'
-                    : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/50 dark:hover:bg-stone-800'
-                }`}
+                onClick={() => setShowCreateModal(true)}
+                className="min-h-[46px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold inline-flex items-center justify-center gap-2 hover:opacity-90 whitespace-nowrap shrink-0"
               >
-                <Refrigerator className="w-4 h-4" />
-                <span>
-                  Что есть дома
-                  {pantrySelection.length > 0 ? ` (${pantrySelection.length})` : ''}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playBambooTapSound();
-                  setCornerStoreOnly((v) => !v);
-                }}
-                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
-                  cornerStoreOnly
-                    ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                    : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/50 dark:hover:bg-stone-800'
-                }`}
-              >
-                <ShoppingBag className="w-4 h-4" />
-                <span>У дома (5–10 мин)</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  playBambooTapSound();
-                  setLunchboxOnly((v) => !v);
-                }}
-                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
-                  lunchboxOnly
-                    ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                    : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/50 dark:hover:bg-stone-800'
-                }`}
-              >
-                <Briefcase className="w-4 h-4" />
-                <span>В контейнер на работу</span>
+                <Plus className="w-4 h-4" />
+                <span>Свой рецепт</span>
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold inline-flex items-center gap-2 hover:opacity-90 whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Свой рецепт</span>
-            </button>
-          </div>
-
-          {/* Панель подбора по продуктам в холодильнике */}
-          {showPantryPanel && (
-            <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-5">
-              <div className="flex items-center justify-between gap-3 mb-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                    Отметь, что сейчас есть дома
-                  </h2>
-                  <p className="text-xs text-stone-500 dark:text-stone-400">
-                    Рецепты поднимутся вверх по совпадению, а список покупок учтёт твои запасы
-                  </p>
-                </div>
-                {pantrySelection.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={onClearPantry}
-                    className="min-h-[40px] px-3 text-xs text-stone-500 hover:text-[#1E211E] dark:hover:text-[#EFECE6]"
-                  >
-                    Сбросить
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {PANTRY_OPTIONS.map((item) => {
-                  const selected = pantrySelection.includes(item.key);
+            {/* Простая строка: «Как ты сейчас?» */}
+            <div className="space-y-1.5">
+              <span className="text-xs text-stone-500 dark:text-[#D4B98C]">
+                Как ты сейчас? Подбери в 1 касание:
+              </span>
+              <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+                {MOOD_ENERGY_OPTIONS.map((opt) => {
+                  const active = moodFilter === opt.id;
                   return (
                     <button
-                      key={item.key}
+                      key={opt.id}
                       type="button"
-                      onClick={() => onTogglePantryKey(item.key)}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
-                        selected
+                      onClick={() => {
+                        playBambooTapSound();
+                        setMoodFilter(opt.id);
+                      }}
+                      className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        active
                           ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                          : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                          : 'bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-[#4B754A]/50'
                       }`}
                     >
-                      {item.label}
+                      {opt.label}
                     </button>
                   );
                 })}
               </div>
-            </section>
-          )}
-
-          {/* Поиск и фильтры */}
-          <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Поиск по блюду или продукту (например: гречка, лосось, борщ, тофу)..."
-                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-sm text-[#1E211E] dark:text-[#EFECE6] placeholder:text-stone-400"
-              />
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {(Object.keys(CUISINE_LABELS) as (RecipeCuisine | 'all')[]).map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setCuisineFilter(c)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
-                      cuisineFilter === c
-                        ? 'bg-stone-900 text-white dark:bg-[#EFECE6] dark:text-[#121412]'
-                        : 'bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+            {/* Переключатель детальных фильтров + счётчик */}
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  aria-expanded={showAdvancedFilters}
+                  onClick={() => {
+                    playBambooTapSound();
+                    setShowAdvancedFilters((v) => !v);
+                  }}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    showAdvancedFilters || activeAdvancedCount > 0
+                      ? 'bg-[#D4B98C]/25 border border-[#D4B98C]/60 text-[#1E211E] dark:text-[#D4B98C]'
+                      : 'bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>
+                    Точные фильтры и холодильник
+                    {activeAdvancedCount > 0 ? ` (${activeAdvancedCount})` : ''}
+                  </span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      showAdvancedFilters ? 'rotate-180' : ''
                     }`}
+                  />
+                </button>
+
+                {(activeAdvancedCount > 0 || moodFilter !== 'all' || search.trim()) && (
+                  <button
+                    type="button"
+                    onClick={handleResetAllFilters}
+                    className="min-h-[42px] px-3 rounded-xl text-xs text-stone-500 hover:text-[#1E211E] dark:hover:text-[#EFECE6]"
                   >
-                    {CUISINE_LABELS[c]}
+                    Сбросить фильтры
                   </button>
-                ))}
+                )}
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                {[
-                  { id: 'all', label: 'Любое время' },
-                  { id: 'fast', label: 'До 15 мин' },
-                  { id: 'medium', label: '20–35 мин' },
-                  { id: 'slow', label: 'Неспешно / сложные' },
-                  { id: 'fav', label: 'Избранное' },
-                ].map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    onClick={() => setTimeFilter(t.id as typeof timeFilter)}
-                    className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
-                      timeFilter === t.id
-                        ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                        : 'bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
-                    }`}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Найдено рецептов:{' '}
+                <span className="font-mono-num font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                  {recipeMatches.length}
+                </span>
+              </p>
             </div>
           </div>
 
-          <p className="text-xs text-stone-500 dark:text-stone-400">
-            Найдено рецептов: <span className="font-mono-num font-semibold">{recipeMatches.length}</span>
-          </p>
+          {/* Скрытые детальные фильтры (кухня, время, холодильник, контейнер) */}
+          {showAdvancedFilters && (
+            <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-4 sm:p-5 space-y-4">
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    setShowPantryPanel((v) => !v);
+                  }}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    showPantryPanel || pantrySelection.length > 0
+                      ? 'bg-[#D4B98C] text-[#121412]'
+                      : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  <Refrigerator className="w-4 h-4" />
+                  <span>
+                    Что есть дома
+                    {pantrySelection.length > 0 ? ` (${pantrySelection.length})` : ''}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    setCornerStoreOnly((v) => !v);
+                  }}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    cornerStoreOnly
+                      ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                      : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  <ShoppingBag className="w-4 h-4" />
+                  <span>У дома (5–10 мин)</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    setLunchboxOnly((v) => !v);
+                  }}
+                  className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap ${
+                    lunchboxOnly
+                      ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                      : 'border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800'
+                  }`}
+                >
+                  <Briefcase className="w-4 h-4" />
+                  <span>В контейнер на работу</span>
+                </button>
+              </div>
+
+              {showPantryPanel && (
+                <div className="rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 p-4">
+                  <div className="flex items-center justify-between gap-3 mb-3">
+                    <div>
+                      <h2 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                        Отметь, что сейчас есть дома
+                      </h2>
+                      <p className="text-xs text-stone-500 dark:text-stone-400">
+                        Рецепты поднимутся вверх по совпадению, а список покупок учтёт твои запасы
+                      </p>
+                    </div>
+                    {pantrySelection.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearPantry}
+                        className="min-h-[40px] px-3 text-xs text-stone-500 hover:text-[#1E211E] dark:hover:text-[#EFECE6]"
+                      >
+                        Сбросить
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {PANTRY_OPTIONS.map((item) => {
+                      const selected = pantrySelection.includes(item.key);
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => onTogglePantryKey(item.key)}
+                          className={`min-h-[40px] px-3 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                            selected
+                              ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                              : 'bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5 pt-2 border-t border-stone-200/70 dark:border-stone-800/70">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(Object.keys(CUISINE_LABELS) as (RecipeCuisine | 'all')[]).map((c) => (
+                    <button
+                      key={c}
+                      type="button"
+                      onClick={() => {
+                        playBambooTapSound();
+                        setCuisineFilter(c);
+                      }}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
+                        cuisineFilter === c
+                          ? 'bg-stone-900 text-white dark:bg-[#EFECE6] dark:text-[#121412]'
+                          : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                      }`}
+                    >
+                      {CUISINE_LABELS[c]}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {[
+                    { id: 'all', label: 'Любое время' },
+                    { id: 'fast', label: 'До 15 мин' },
+                    { id: 'medium', label: '20–35 мин' },
+                    { id: 'slow', label: 'Неспешно / сложные' },
+                    { id: 'fav', label: 'Избранное' },
+                  ].map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        playBambooTapSound();
+                        setTimeFilter(t.id as typeof timeFilter);
+                      }}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
+                        timeFilter === t.id
+                          ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                          : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
 
           {/* Сетка рецептов */}
           {recipeMatches.length === 0 ? (

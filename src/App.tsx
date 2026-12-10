@@ -271,6 +271,36 @@ export default function App() {
     }));
   };
 
+  const handleSetWeight = (weightKg: number | undefined) => {
+    updateCurrentLog((prev) => ({
+      ...prev,
+      weightKg,
+    }));
+  };
+
+  const handleToggleFeelGoodWin = (winId: string) => {
+    updateCurrentLog((prev) => {
+      const current = prev.feelGoodWins || [];
+      const next = current.includes(winId)
+        ? current.filter((id) => id !== winId)
+        : [...current, winId];
+      return {
+        ...prev,
+        feelGoodWins: next,
+      };
+    });
+  };
+
+  const handleUpdateEveningRitual = (patch: {
+    eveningGratitude?: string;
+    eveningKitchenClosed?: boolean;
+  }) => {
+    updateCurrentLog((prev) => ({
+      ...prev,
+      ...patch,
+    }));
+  };
+
   const handleCloseTour = () => {
     saveTourSeen();
     setTourOpen(false);
@@ -588,6 +618,9 @@ export default function App() {
               onRemoveFoodEntry={handleRemoveFoodEntry}
               onSetMood={handleSetMood}
               onToggleGentleDay={handleToggleGentleDay}
+              onSetWeight={handleSetWeight}
+              onToggleFeelGoodWin={handleToggleFeelGoodWin}
+              onUpdateEveningRitual={handleUpdateEveningRitual}
               onLogPlannedSlot={handleLogPlannedSlot}
               onInspectNutrient={(id, current, target) =>
                 setInspectedNutrient({ id, current, target })

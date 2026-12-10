@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Briefcase,
@@ -14,8 +15,10 @@ import {
   HeartHandshake,
   HelpCircle,
   Info,
+  MoonStar,
   Plus,
   RefreshCw,
+  Scale,
   Search,
   Share2,
   Smile,
@@ -32,6 +35,7 @@ import { WELLNESS_TIPS } from '../data/tips';
 import {
   CAFE_TOASTS,
   DAILY_CHEER_MESSAGES,
+  FEEL_GOOD_WINS,
   SMILE_REPLIES,
   SNACK_TOASTS,
   TEA_TOASTS,
@@ -47,13 +51,17 @@ import type {
   NutrientId,
   PlannedMealSlot,
   Recipe,
+  TodaySectionId,
   UserProfile,
 } from '../types';
 import { formatDailySummaryForAppleNotes } from '../utils/notesExport';
 import { assetUrl } from '../utils/assets';
 import { playBambooTapSound, playWaterDropSound } from '../utils/sounds';
-import { getTodayKey } from '../utils/storage';
+import { getTodayKey, loadTodaySections, saveTodaySections } from '../utils/storage';
+import { CollapsibleSection } from './CollapsibleSection';
+import { EveningRitualPanel } from './EveningRitualPanel';
 import { WeeklyChartsPanel } from './WeeklyChartsPanel';
+import { WeightAndWinsPanel } from './WeightAndWinsPanel';
 
 interface TodayViewProps {
   profile: UserProfile;
@@ -69,6 +77,12 @@ interface TodayViewProps {
   onRemoveFoodEntry: (entryId: string) => void;
   onSetMood: (mood: MoodTag) => void;
   onToggleGentleDay: () => void;
+  onSetWeight: (weightKg: number | undefined) => void;
+  onToggleFeelGoodWin: (winId: string) => void;
+  onUpdateEveningRitual: (patch: {
+    eveningGratitude?: string;
+    eveningKitchenClosed?: boolean;
+  }) => void;
   onLogPlannedSlot: (slot: PlannedMealSlot, recipe: Recipe) => void;
   onInspectNutrient: (id: NutrientId, current?: number, target?: number) => void;
   onExportToNotes: (title: string, content: string, filename: string) => void;
@@ -178,6 +192,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onRemoveFoodEntry,
   onSetMood,
   onToggleGentleDay,
+  onSetWeight,
+  onToggleFeelGoodWin,
+  onUpdateEveningRitual,
   onLogPlannedSlot,
   onInspectNutrient,
   onExportToNotes,
@@ -191,6 +208,17 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onSnoozeBackup,
   onShowWarmToast,
 }) => {
+  const [sectionsOpen, setSectionsOpen] = useState<Record<TodaySectionId, boolean>>(() =>
+    loadTodaySections()
+  );
+  const toggleSection = (id: TodaySectionId, forceVal?: boolean) => {
+    setSectionsOpen((prev) => {
+      const next = { ...prev, [id]: typeof forceVal === 'boolean' ? forceVal : !prev[id] };
+      saveTodaySections(next);
+      return next;
+    });
+  };
+
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickTab, setQuickTab] = useState<'cafe' | 'manual'>('cafe');
   const [cafeSearch, setCafeSearch] = useState('');
@@ -807,169 +835,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </section>
       )}
 
-      {/* Интерактивный чек-ин самочувствия + быстрый доступ к паузе дыхания и перекусам */}
-      <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <HeartHandshake className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />
-            <h2 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-              Как ты себя чувствуешь сегодня?
-            </h2>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                playBambooTapSound();
-                onOpenBreathing();
-              }}
-              className="min-h-[36px] px-3 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-xs font-medium text-[#4B754A] dark:text-[#85AD84] inline-flex items-center gap-1.5 hover:border-[#4B754A]/50"
-            >
-              <Wind className="w-3.5 h-3.5" />
-              <span>Пауза дыхания 2 мин</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                playBambooTapSound();
-                setShowSnackHelper((v) => !v);
-              }}
-              className={`min-h-[36px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
-                showSnackHelper
-                  ? 'bg-[#D4B98C] text-[#121412]'
-                  : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-[#9A7B4F] dark:text-[#D4B98C]'
-              }`}
-            >
-              <Cookie className="w-3.5 h-3.5" />
-              <span>Хочется пожеваться?</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          {MOOD_OPTIONS.map((m) => {
-            const selected = log.moodTag === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => {
-                  playBambooTapSound();
-                  onSetMood(m.id);
-                  if (m.id === 'tired' && !isGentle) {
-                    showWarmToast('Можно включить «Режим бережного дня» вверху или сделать 2 мин дыхания.');
-                  }
-                  if (m.id === 'hungry') {
-                    setShowSnackHelper(true);
-                  }
-                }}
-                className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
-                  selected
-                    ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                    : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-[#4B754A]/50'
-                }`}
-              >
-                {m.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {activeMood && (
-          <p className="text-xs text-[#4B754A] dark:text-[#85AD84] leading-relaxed">
-            {activeMood.reply}
-          </p>
-        )}
-
-        {/* Помощник: Что делать с перекусами / пожеваться? */}
-        {showSnackHelper && (
-          <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                  Умный помощник: если хочется перекусить или «пожеваться»
-                </h3>
-                <p className="text-xs text-stone-600 dark:text-stone-400">
-                  Сначала сделай 3 глотка воды и разожми челюсть. Если желание осталось — выбери лёгкий вариант без срыва:
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  { id: 'crunchy' as const, label: 'Похрустеть (≤115 ккал)' },
-                  { id: 'protein' as const, label: 'Сытный белок' },
-                  { id: 'warm_sweet' as const, label: 'Тёплое и к чаю' },
-                  { id: 'savory' as const, label: 'Яркое и пикантное' },
-                ].map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      playBambooTapSound();
-                      setSnackMood(tab.id);
-                    }}
-                    className={`min-h-[36px] px-3 rounded-xl text-xs font-medium transition-colors ${
-                      snackMood === tab.id
-                        ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
-                        : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-              {visibleSnacks.map((sn) => (
-                <div
-                  key={sn.id}
-                  className="rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 p-4 flex flex-col justify-between gap-3"
-                >
-                  <div>
-                    <div className="font-mono-num text-[11px] text-[#4B754A] dark:text-[#85AD84] font-semibold">
-                      {sn.calories} ккал · Б {sn.protein} г · Клетч. {sn.fiber} г
-                    </div>
-                    <h4 className="mt-1 text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                      {sn.name}
-                    </h4>
-                    <p className="mt-1 text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-                      {sn.whyGood}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playBambooTapSound();
-                      onAddFoodEntry({
-                        date: selectedDate,
-                        mealType: 'snack',
-                        name: sn.name,
-                        grams: sn.grams,
-                        householdMeasure: sn.measure,
-                        calories: sn.calories,
-                        protein: sn.protein,
-                        fat: sn.fat,
-                        saturatedFat: sn.saturatedFat,
-                        carbs: sn.carbs,
-                        fiber: sn.fiber,
-                        sodiumMg: 120,
-                        cholesterolMg: 10,
-                        sourceType: 'snack',
-                      });
-                      showWarmToast(pickRandomFrom(SNACK_TOASTS));
-                    }}
-                    className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 text-xs font-semibold text-[#1E211E] dark:text-[#EFECE6] hover:border-[#4B754A] dark:hover:border-[#85AD84]"
-                  >
-                    + Записать перекус
-                  </button>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </section>
-
       {/* Напоминание о резервной копии */}
       {showBackupReminder && (
         <section className="rounded-2xl border border-[#D4B98C]/40 bg-[#D4B98C]/10 dark:bg-[#D4B98C]/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -1034,118 +899,116 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </section>
       )}
 
-      {/* Основные метрики дня: Калории + Вода */}
+      {/* Основные метрики дня: Калории + Вода (чистый фокус дня) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Калории и нутриенты */}
-        <section className="lg:col-span-8 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
+        {/* Калории и компактная строка БЖУ */}
+        <section className="lg:col-span-8 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6 flex flex-col justify-between gap-5">
+          <div>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onInspectNutrient('calories', totals.calories, profile.dailyCalories)
+                  }
+                  className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 hover:text-[#4B754A] dark:hover:text-[#85AD84] transition-colors"
+                >
+                  <span>Калорийность и нутриенты</span>
+                  <Info className="w-3.5 h-3.5" />
+                </button>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <span className="font-mono-num text-3xl sm:text-4xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                    {Math.round(totals.calories)}
+                  </span>
+                  <span className="text-sm font-mono-num text-stone-500 dark:text-stone-400">
+                    / {profile.dailyCalories} ккал
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
+                  {isGentle
+                    ? 'Режим бережного дня: цифры носят только справочный характер, без оценок и давления.'
+                    : remainingKcal >= 0
+                      ? `В запасе ещё около ${remainingKcal} ккал для сытной и вкусной еды`
+                      : `Чуть выше коридора на ${Math.abs(remainingKcal)} ккал — никакой вины, просто лёгкий чай и спокойствие`}
+                </p>
+              </div>
+
               <button
                 type="button"
                 onClick={() =>
-                  onInspectNutrient('calories', totals.calories, profile.dailyCalories)
+                  onExportToNotes(
+                    `Дневник Мидори (${selectedDate})`,
+                    formatDailySummaryForAppleNotes(log, profile),
+                    `midori-${selectedDate}.txt`
+                  )
                 }
-                className="inline-flex items-center gap-1.5 text-xs text-stone-500 dark:text-stone-400 hover:text-[#4B754A] dark:hover:text-[#85AD84] transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 inline-flex items-center gap-2 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap"
               >
-                <span>Калорийность и нутриенты</span>
-                <Info className="w-3.5 h-3.5" />
+                <Share2 className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />
+                <span>День в Заметки</span>
               </button>
-              <div className="mt-1 flex items-baseline gap-2">
-                <span className="font-mono-num text-3xl sm:text-4xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                  {Math.round(totals.calories)}
-                </span>
-                <span className="text-sm font-mono-num text-stone-500 dark:text-stone-400">
-                  / {profile.dailyCalories} ккал
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
-                {isGentle
-                  ? 'Режим бережного дня: цифры носят только справочный характер, без оценок и давления.'
-                  : remainingKcal >= 0
-                    ? `В запасе ещё около ${remainingKcal} ккал для сытной и вкусной еды`
-                    : `Чуть выше коридора на ${Math.abs(remainingKcal)} ккал — никакой вины, просто лёгкий чай и спокойствие`}
-              </p>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                onExportToNotes(
-                  `Дневник Мидори (${selectedDate})`,
-                  formatDailySummaryForAppleNotes(log, profile),
-                  `midori-${selectedDate}.txt`
-                )
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 inline-flex items-center gap-2 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap"
-            >
-              <Share2 className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />
-              <span>День в Заметки</span>
-            </button>
+            <div className="mt-4 h-2.5 w-full rounded-full bg-stone-200 dark:bg-[#121412] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  !isGentle && remainingKcal < -150
+                    ? 'bg-[#C97B63]'
+                    : 'bg-[#4B754A] dark:bg-[#85AD84]'
+                }`}
+                style={{ width: `${kcalPct}%` }}
+              />
+            </div>
           </div>
 
-          <div className="mt-4 h-2.5 w-full rounded-full bg-stone-200 dark:bg-[#121412] overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-300 ${
-                !isGentle && remainingKcal < -150
-                  ? 'bg-[#C97B63]'
-                  : 'bg-[#4B754A] dark:bg-[#85AD84]'
-              }`}
-              style={{ width: `${kcalPct}%` }}
-            />
-          </div>
-
-          {/* Нажимаемые карточки нутриентов */}
-          <p className="mt-5 text-xs text-stone-500 dark:text-stone-400">
-            Нажми на любой элемент — узнаешь норму, риски для холестерина и лучшие сочетания:
-          </p>
-          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-            {nutrientCards.map((item) => {
-              const pct = Math.min(100, Math.round((item.value / item.target) * 100));
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    playBambooTapSound();
-                    onInspectNutrient(item.id, item.value, item.target);
-                  }}
-                  className="text-left p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 hover:border-[#4B754A]/60 dark:hover:border-[#85AD84]/60 transition-colors min-h-[76px] flex flex-col justify-between"
-                >
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-xs font-medium text-stone-600 dark:text-stone-300 truncate">
-                      {item.label}
-                    </span>
-                    <Info className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                  </div>
-                  <div className="mt-2">
-                    <div
-                      className={`font-mono-num text-sm font-semibold ${
-                        item.warn
-                          ? 'text-[#A64B35] dark:text-[#D98B74]'
-                          : 'text-[#1E211E] dark:text-[#EFECE6]'
-                      }`}
-                    >
-                      {item.value}
-                      <span className="text-xs font-normal text-stone-500 dark:text-stone-400">
-                        /{item.target} {item.unit}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 h-1 w-full rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${
-                          item.warn
-                            ? 'bg-[#C97B63]'
-                            : item.id === 'fiber'
-                              ? 'bg-[#D4B98C]'
-                              : 'bg-[#4B754A] dark:bg-[#85AD84]'
-                        }`}
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
+          {/* Компактная сводка 4 главных макросов */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {[
+              {
+                id: 'protein' as NutrientId,
+                label: 'Белки',
+                val: Math.round(totals.protein),
+                target: profile.proteinTargetG,
+              },
+              {
+                id: 'fat' as NutrientId,
+                label: 'Жиры',
+                val: Math.round(totals.fat),
+                target: profile.fatTargetG,
+              },
+              {
+                id: 'carbs' as NutrientId,
+                label: 'Углеводы',
+                val: Math.round(totals.carbs),
+                target: profile.carbsTargetG,
+              },
+              {
+                id: 'fiber' as NutrientId,
+                label: 'Клетчатка',
+                val: Math.round(totals.fiber * 10) / 10,
+                target: profile.fiberTargetG,
+              },
+            ].map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                onClick={() => {
+                  playBambooTapSound();
+                  onInspectNutrient(m.id, m.val, m.target);
+                }}
+                className="text-left rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 px-3.5 py-2.5 hover:border-[#4B754A]/60 dark:hover:border-[#85AD84]/60 transition-colors"
+              >
+                <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                  {m.label}
+                </span>
+                <div className="mt-0.5 font-mono-num text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                  {m.val}
+                  <span className="text-xs font-normal text-stone-500 dark:text-stone-400">
+                    /{m.target} г
+                  </span>
+                </div>
+              </button>
+            ))}
           </div>
         </section>
 
@@ -1246,157 +1109,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </section>
       </div>
 
-      {/* Случайный тёплый совет дня + Планировщик меню */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Виджет: Случайный совет с кнопкой "Ещё совет" */}
-        <section className="lg:col-span-6 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6 flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs text-stone-500 dark:text-[#D4B98C]">
-                Тёплый совет для тебя
-              </span>
-              <button
-                type="button"
-                onClick={handleNextRandomTip}
-                className="min-h-[38px] px-3 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-700 text-xs font-semibold text-[#4B754A] dark:text-[#85AD84] inline-flex items-center gap-1.5 hover:opacity-85"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Ещё совет</span>
-              </button>
-            </div>
-            <h2 className="mt-2 font-display text-xl sm:text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6] leading-snug">
-              {currentTip.title}
-            </h2>
-            <p className="mt-2 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-              {currentTip.summary}
-            </p>
-            <p className="mt-2.5 text-xs text-[#4B754A] dark:text-[#85AD84] leading-relaxed">
-              <strong>На практике:</strong> {currentTip.practicalRule}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-200/70 dark:border-stone-800">
-            <button
-              type="button"
-              onClick={() => onGoToTab('tips')}
-              className="text-xs font-semibold text-stone-600 dark:text-stone-300 hover:underline"
-            >
-              Все советы ({WELLNESS_TIPS.length}) →
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                onExportToNotes(
-                  currentTip.title,
-                  [
-                    currentTip.title,
-                    '',
-                    currentTip.summary,
-                    '',
-                    ...currentTip.paragraphs,
-                    '',
-                    `На практике: ${currentTip.practicalRule}`,
-                  ].join('\n'),
-                  `${currentTip.id}.txt`
-                )
-              }
-              className="min-h-[38px] px-3 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] inline-flex items-center gap-1.5"
-            >
-              <Share2 className="w-3.5 h-3.5 text-[#4B754A] dark:text-[#85AD84]" />
-              <span>В Заметки</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Виджет: Меню на сегодня / переход к плану на 1-3 дня */}
-        <section className="lg:col-span-6 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6 flex flex-col justify-between gap-4">
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-[#D4B98C]">
-                <CalendarDays className="w-4 h-4" />
-                <span>План на выбранный день и контейнеры</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => onGoToTab('recipes', true)}
-                className="text-xs font-semibold text-[#4B754A] dark:text-[#85AD84] hover:underline"
-              >
-                План на 1–3 дня →
-              </button>
-            </div>
-
-            {todayPlanSlots.length === 0 ? (
-              <div className="mt-3 space-y-3">
-                <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                  Подобрать вкусное меню на день или на 3 дня?
-                </h2>
-                <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
-                  Подберём завтрак, контейнер на работу и тёплый ужин без повторов одного блюда в течение дня — сразу со списком покупок.
-                </p>
-              </div>
-            ) : (
-              <ul className="mt-3 divide-y divide-stone-200/70 dark:divide-stone-800/70">
-                {todayPlanSlots.map((slot) => {
-                  const recipe = recipesById[slot.recipeId];
-                  if (!recipe) return null;
-                  return (
-                    <li key={slot.id} className="py-2.5 flex items-center justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="text-[11px] text-stone-500 dark:text-[#D4B98C] flex items-center gap-1.5">
-                          <span>{MEAL_LABELS[slot.mealType]}</span>
-                          {slot.isLunchbox && (
-                            <span className="inline-flex items-center gap-1">
-                              · <Briefcase className="w-3 h-3" /> контейнер
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className={`text-sm font-medium truncate ${
-                            slot.cooked
-                              ? 'line-through text-stone-400 dark:text-stone-500'
-                              : 'text-[#1E211E] dark:text-[#EFECE6]'
-                          }`}
-                        >
-                          {recipe.title}
-                        </p>
-                      </div>
-                      {!slot.cooked ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            playBambooTapSound();
-                            onLogPlannedSlot(slot, recipe);
-                            showWarmToast(`«${recipe.title}» добавлено в дневник!`);
-                          }}
-                          className="min-h-[36px] px-3 rounded-lg bg-[#4B754A]/12 dark:bg-[#85AD84]/15 text-[#4B754A] dark:text-[#85AD84] text-xs font-semibold shrink-0"
-                        >
-                          Съела
-                        </button>
-                      ) : (
-                        <span className="text-xs text-[#4B754A] dark:text-[#85AD84] shrink-0">
-                          Записано
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => onGoToTab('recipes', true)}
-            className="w-full min-h-[44px] px-4 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold hover:opacity-90"
-          >
-            {todayPlanSlots.length > 0
-              ? 'Настроить план на 1–3 дня и покупки'
-              : 'Подобрать рецепты на день и покупки'}
-          </button>
-        </section>
-      </div>
-
-      {/* Дневник питания (с кнопкой "Ела в кафе") */}
+      {/* Дневник питания (всегда под рукой) */}
       <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-6">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-200 dark:border-stone-800">
           <div>
@@ -1452,7 +1165,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
 
         {log.entries.length === 0 ? (
-          <div className="py-10 text-center">
+          <div className="py-8 text-center">
             <p className="text-sm text-stone-600 dark:text-stone-400">
               За этот день пока нет записей. Начни с тёплого завтрака, мисо-супа, блюда из кафе или перекуса.
             </p>
@@ -1502,13 +1215,444 @@ export const TodayView: React.FC<TodayViewProps> = ({
         )}
       </section>
 
-      {/* Недельные графики: калории, вода, клетчатка, насыщенные жиры */}
-      <WeeklyChartsPanel
-        logs={logs}
-        profile={profile}
-        selectedDate={selectedDate}
-        onSelectDate={onSelectDate}
-      />
+      {/* Сворачиваемые детали для чистоты экрана */}
+      <div className="space-y-3">
+        {/* 1. Подробнее о БЖУ, клетчатке и холестерине */}
+        <CollapsibleSection
+          title="Подробнее о БЖУ, клетчатке и холестерине"
+          summary={`Насыщ. жиры ${totals.saturatedFat.toFixed(1)}/${profile.satFatLimitG} г · Натрий ${Math.round(totals.sodiumMg)} мг · Холестерин ${Math.round(totals.cholesterolMg)} мг`}
+          isOpen={sectionsOpen.nutrients}
+          onToggle={() => toggleSection('nutrients')}
+          icon={<Info className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />}
+        >
+          <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+            Нажми на любой элемент — узнаешь норму, риски для холестерина и лучшие сочетания:
+          </p>
+          <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
+            {nutrientCards.map((item) => {
+              const pct = Math.min(100, Math.round((item.value / item.target) * 100));
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    onInspectNutrient(item.id, item.value, item.target);
+                  }}
+                  className="text-left p-3 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 hover:border-[#4B754A]/60 dark:hover:border-[#85AD84]/60 transition-colors min-h-[76px] flex flex-col justify-between"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-xs font-medium text-stone-600 dark:text-stone-300 truncate">
+                      {item.label}
+                    </span>
+                    <Info className="w-3.5 h-3.5 text-stone-400 shrink-0" />
+                  </div>
+                  <div className="mt-2">
+                    <div
+                      className={`font-mono-num text-sm font-semibold ${
+                        item.warn
+                          ? 'text-[#A64B35] dark:text-[#D98B74]'
+                          : 'text-[#1E211E] dark:text-[#EFECE6]'
+                      }`}
+                    >
+                      {item.value}
+                      <span className="text-xs font-normal text-stone-500 dark:text-stone-400">
+                        /{item.target} {item.unit}
+                      </span>
+                    </div>
+                    <div className="mt-1.5 h-1 w-full rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                      <div
+                        className={`h-full rounded-full ${
+                          item.warn
+                            ? 'bg-[#C97B63]'
+                            : item.id === 'fiber'
+                              ? 'bg-[#D4B98C]'
+                              : 'bg-[#4B754A] dark:bg-[#85AD84]'
+                        }`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </CollapsibleSection>
+
+        {/* 2. Самочувствие, пауза дыхания и перекусы */}
+        <CollapsibleSection
+          title="Самочувствие, пауза дыхания и «Пожеваться?»"
+          summary={`${activeMood ? `Настроение: ${activeMood.label}` : 'Отметь, как ты сегодня'} · 24 мягких перекуса`}
+          isOpen={sectionsOpen.moodSnacks}
+          onToggle={() => toggleSection('moodSnacks')}
+          icon={<HeartHandshake className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />}
+        >
+          <div className="pt-2 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {MOOD_OPTIONS.map((m) => {
+                  const selected = log.moodTag === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        playBambooTapSound();
+                        onSetMood(m.id);
+                        if (m.id === 'tired' && !isGentle) {
+                          showWarmToast('Можно включить «Режим бережного дня» вверху или сделать 2 мин дыхания.');
+                        }
+                        if (m.id === 'hungry') {
+                          setShowSnackHelper(true);
+                        }
+                      }}
+                      className={`min-h-[40px] px-3.5 py-1.5 rounded-xl text-xs font-medium transition-colors ${
+                        selected
+                          ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                          : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-700 dark:text-stone-300 hover:border-[#4B754A]/50'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    onOpenBreathing();
+                  }}
+                  className="min-h-[38px] px-3 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-xs font-medium text-[#4B754A] dark:text-[#85AD84] inline-flex items-center gap-1.5 hover:border-[#4B754A]/50"
+                >
+                  <Wind className="w-3.5 h-3.5" />
+                  <span>Пауза дыхания 2 мин</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playBambooTapSound();
+                    setShowSnackHelper((v) => !v);
+                  }}
+                  className={`min-h-[38px] px-3 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                    showSnackHelper
+                      ? 'bg-[#D4B98C] text-[#121412]'
+                      : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-[#9A7B4F] dark:text-[#D4B98C]'
+                  }`}
+                >
+                  <Cookie className="w-3.5 h-3.5" />
+                  <span>Хочется пожеваться?</span>
+                </button>
+              </div>
+            </div>
+
+            {activeMood && (
+              <p className="text-xs text-[#4B754A] dark:text-[#85AD84] leading-relaxed">
+                {activeMood.reply}
+              </p>
+            )}
+
+            {showSnackHelper && (
+              <div className="pt-4 border-t border-stone-200 dark:border-stone-800 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                      Умный помощник: если хочется перекусить или «пожеваться»
+                    </h3>
+                    <p className="text-xs text-stone-600 dark:text-stone-400">
+                      Сначала сделай 3 глотка воды и разожми челюсть. Если желание осталось — выбери лёгкий вариант без срыва:
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {[
+                      { id: 'crunchy' as const, label: 'Похрустеть (≤115 ккал)' },
+                      { id: 'protein' as const, label: 'Сытный белок' },
+                      { id: 'warm_sweet' as const, label: 'Тёплое и к чаю' },
+                      { id: 'savory' as const, label: 'Яркое и пикантное' },
+                    ].map((tab) => (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          playBambooTapSound();
+                          setSnackMood(tab.id);
+                        }}
+                        className={`min-h-[36px] px-3 rounded-xl text-xs font-medium transition-colors ${
+                          snackMood === tab.id
+                            ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                            : 'bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {visibleSnacks.map((sn) => (
+                    <div
+                      key={sn.id}
+                      className="rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 p-4 flex flex-col justify-between gap-3"
+                    >
+                      <div>
+                        <div className="font-mono-num text-[11px] text-[#4B754A] dark:text-[#85AD84] font-semibold">
+                          {sn.calories} ккал · Б {sn.protein} г · Клетч. {sn.fiber} г
+                        </div>
+                        <h4 className="mt-1 text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                          {sn.name}
+                        </h4>
+                        <p className="mt-1 text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                          {sn.whyGood}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playBambooTapSound();
+                          onAddFoodEntry({
+                            date: selectedDate,
+                            mealType: 'snack',
+                            name: sn.name,
+                            grams: sn.grams,
+                            householdMeasure: sn.measure,
+                            calories: sn.calories,
+                            protein: sn.protein,
+                            fat: sn.fat,
+                            saturatedFat: sn.saturatedFat,
+                            carbs: sn.carbs,
+                            fiber: sn.fiber,
+                            sodiumMg: 120,
+                            cholesterolMg: 10,
+                            sourceType: 'snack',
+                          });
+                          showWarmToast(pickRandomFrom(SNACK_TOASTS));
+                        }}
+                        className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 text-xs font-semibold text-[#1E211E] dark:text-[#EFECE6] hover:border-[#4B754A] dark:hover:border-[#85AD84]"
+                      >
+                        + Записать перекус
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        </CollapsibleSection>
+
+        {/* 3. Мягкий трекер веса и победы дня */}
+        <CollapsibleSection
+          title="Вес, лёгкость и победы дня"
+          summary={`${typeof log.weightKg === 'number' ? `${log.weightKg.toFixed(1)} кг · ` : 'Плавный тренд без стресса · '}Побед сегодня: ${(log.feelGoodWins || []).length} из ${FEEL_GOOD_WINS.length}`}
+          isOpen={sectionsOpen.weightWins}
+          onToggle={() => toggleSection('weightWins')}
+          icon={<Scale className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />}
+        >
+          <WeightAndWinsPanel
+            selectedDate={selectedDate}
+            log={log}
+            logs={logs}
+            profile={profile}
+            onSetWeight={onSetWeight}
+            onToggleWin={onToggleFeelGoodWin}
+            onShowWarmToast={showWarmToast}
+          />
+        </CollapsibleSection>
+
+        {/* 4. Вечерний ритуал выдоха и благодарности */}
+        <CollapsibleSection
+          title="Вечерний ритуал выдоха и благодарности"
+          summary={`${log.eveningKitchenClosed ? 'Кухня закрыта с теплом' : 'Благодарность себе · закрыть кухню · 2 мин дыхания'}${log.eveningGratitude ? ' · запись есть' : ''}`}
+          isOpen={sectionsOpen.evening}
+          onToggle={() => toggleSection('evening')}
+          highlight={new Date().getHours() >= 19 || log.eveningKitchenClosed ? 'warm' : 'default'}
+          icon={<MoonStar className="w-4 h-4 text-[#9A7B4F] dark:text-[#D4B98C]" />}
+        >
+          <EveningRitualPanel
+            log={log}
+            onUpdateEvening={onUpdateEveningRitual}
+            onOpenBreathing={onOpenBreathing}
+            onShowWarmToast={showWarmToast}
+          />
+        </CollapsibleSection>
+
+        {/* 5. Тёплые итоги недели и графики */}
+        <CollapsibleSection
+          title="Тёплые итоги недели и графики"
+          summary="Похвала за шаги недели · калории, вода, клетчатка и насыщенные жиры"
+          isOpen={sectionsOpen.weekly}
+          onToggle={() => toggleSection('weekly')}
+          icon={<BarChart3 className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />}
+        >
+          <WeeklyChartsPanel
+            embedded
+            logs={logs}
+            profile={profile}
+            selectedDate={selectedDate}
+            onSelectDate={onSelectDate}
+          />
+        </CollapsibleSection>
+
+        {/* 6. План на 1–3 дня и тёплый совет дня */}
+        <CollapsibleSection
+          title="План на 1–3 дня и тёплый совет дня"
+          summary={`${todayPlanSlots.length > 0 ? `Запланировано блюд: ${todayPlanSlots.length}` : 'Подобрать меню на 1–3 дня'} · «${currentTip.title}»`}
+          isOpen={sectionsOpen.planTip}
+          onToggle={() => toggleSection('planTip')}
+          icon={<CalendarDays className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 pt-2">
+            {/* Случайный совет с кнопкой "Ещё совет" */}
+            <div className="lg:col-span-6 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-stone-500 dark:text-[#D4B98C]">
+                    Тёплый совет для тебя
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleNextRandomTip}
+                    className="min-h-[38px] px-3 rounded-xl bg-white dark:bg-[#1B1F1C] border border-stone-200 dark:border-stone-700 text-xs font-semibold text-[#4B754A] dark:text-[#85AD84] inline-flex items-center gap-1.5 hover:opacity-85"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Ещё совет</span>
+                  </button>
+                </div>
+                <h3 className="mt-2 font-display text-xl font-semibold text-[#1E211E] dark:text-[#EFECE6] leading-snug">
+                  {currentTip.title}
+                </h3>
+                <p className="mt-2 text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                  {currentTip.summary}
+                </p>
+                <p className="mt-2.5 text-xs text-[#4B754A] dark:text-[#85AD84] leading-relaxed">
+                  <strong>На практике:</strong> {currentTip.practicalRule}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-200/70 dark:border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('tips')}
+                  className="text-xs font-semibold text-stone-600 dark:text-stone-300 hover:underline"
+                >
+                  Все советы ({WELLNESS_TIPS.length}) →
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onExportToNotes(
+                      currentTip.title,
+                      [
+                        currentTip.title,
+                        '',
+                        currentTip.summary,
+                        '',
+                        ...currentTip.paragraphs,
+                        '',
+                        `На практике: ${currentTip.practicalRule}`,
+                      ].join('\n'),
+                      `${currentTip.id}.txt`
+                    )
+                  }
+                  className="min-h-[38px] px-3 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] inline-flex items-center gap-1.5"
+                >
+                  <Share2 className="w-3.5 h-3.5 text-[#4B754A] dark:text-[#85AD84]" />
+                  <span>В Заметки</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Меню на выбранный день / переход к плану */}
+            <div className="lg:col-span-6 rounded-xl bg-[#F7F4EE] dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800 p-5 flex flex-col justify-between gap-4">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-[#D4B98C]">
+                    <CalendarDays className="w-4 h-4" />
+                    <span>План на выбранный день и контейнеры</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onGoToTab('recipes', true)}
+                    className="text-xs font-semibold text-[#4B754A] dark:text-[#85AD84] hover:underline"
+                  >
+                    План на 1–3 дня →
+                  </button>
+                </div>
+
+                {todayPlanSlots.length === 0 ? (
+                  <div className="mt-3 space-y-2.5">
+                    <h3 className="font-display text-xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                      Подобрать вкусное меню на день или на 3 дня?
+                    </h3>
+                    <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+                      Подберём завтрак, контейнер на работу и тёплый ужин без повторов одного блюда в течение дня — сразу со списком покупок.
+                    </p>
+                  </div>
+                ) : (
+                  <ul className="mt-3 divide-y divide-stone-200/70 dark:divide-stone-800/70">
+                    {todayPlanSlots.map((slot) => {
+                      const recipe = recipesById[slot.recipeId];
+                      if (!recipe) return null;
+                      return (
+                        <li key={slot.id} className="py-2.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="text-[11px] text-stone-500 dark:text-[#D4B98C] flex items-center gap-1.5">
+                              <span>{MEAL_LABELS[slot.mealType]}</span>
+                              {slot.isLunchbox && (
+                                <span className="inline-flex items-center gap-1">
+                                  · <Briefcase className="w-3 h-3" /> контейнер
+                                </span>
+                              )}
+                            </div>
+                            <p
+                              className={`text-sm font-medium truncate ${
+                                slot.cooked
+                                  ? 'line-through text-stone-400 dark:text-stone-500'
+                                  : 'text-[#1E211E] dark:text-[#EFECE6]'
+                              }`}
+                            >
+                              {recipe.title}
+                            </p>
+                          </div>
+                          {!slot.cooked ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playBambooTapSound();
+                                onLogPlannedSlot(slot, recipe);
+                                showWarmToast(`«${recipe.title}» добавлено в дневник!`);
+                              }}
+                              className="min-h-[36px] px-3 rounded-lg bg-[#4B754A]/12 dark:bg-[#85AD84]/15 text-[#4B754A] dark:text-[#85AD84] text-xs font-semibold shrink-0"
+                            >
+                              Съела
+                            </button>
+                          ) : (
+                            <span className="text-xs text-[#4B754A] dark:text-[#85AD84] shrink-0">
+                              Записано
+                            </span>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onGoToTab('recipes', true)}
+                className="w-full min-h-[44px] px-4 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold hover:opacity-90"
+              >
+                {todayPlanSlots.length > 0
+                  ? 'Настроить план на 1–3 дня и покупки'
+                  : 'Подобрать рецепты на день и покупки'}
+              </button>
+            </div>
+          </div>
+        </CollapsibleSection>
+      </div>
 
       {/* Модал добавления: Ела в кафе + Своя запись */}
       {showQuickAdd && (

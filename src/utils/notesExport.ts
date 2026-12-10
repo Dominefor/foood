@@ -134,6 +134,18 @@ export function formatDailySummaryForAppleNotes(
     lines.push('', `Выполнено тренировок/разминок: ${log.completedWorkouts.length}`);
   }
 
+  if (typeof log.weightKg === 'number') {
+    lines.push(`Вес (плавный тренд): ${log.weightKg.toFixed(1)} кг`);
+  }
+
+  if (log.feelGoodWins && log.feelGoodWins.length > 0) {
+    lines.push(`Побед заботы о себе сегодня: ${log.feelGoodWins.length}`);
+  }
+
+  if (log.eveningGratitude) {
+    lines.push(`Вечерняя благодарность себе: ${log.eveningGratitude}`);
+  }
+
   return lines.join('\n');
 }
 

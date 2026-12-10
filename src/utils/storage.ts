@@ -6,6 +6,7 @@ import type {
   PlannedMealSlot,
   Recipe,
   ThemeMode,
+  TodaySectionId,
   UserProfile,
 } from '../types';
 
@@ -20,6 +21,7 @@ const KEYS = {
   THEME: 'midori_theme',
   BACKUP_SNOOZE_UNTIL: 'midori_backup_snooze_until_v1',
   TOUR_SEEN: 'midori_tour_seen_v1',
+  TODAY_SECTIONS: 'midori_today_sections_v1',
 };
 
 export function loadTourSeen(): boolean {
@@ -33,6 +35,37 @@ export function loadTourSeen(): boolean {
 export function saveTourSeen(seen = true): void {
   try {
     localStorage.setItem(KEYS.TOUR_SEEN, seen ? '1' : '0');
+  } catch {
+    // ignore
+  }
+}
+
+export function getDefaultTodaySections(): Record<TodaySectionId, boolean> {
+  const hour = new Date().getHours();
+  return {
+    nutrients: false,
+    moodSnacks: false,
+    weightWins: false,
+    evening: hour >= 19,
+    weekly: false,
+    planTip: false,
+  };
+}
+
+export function loadTodaySections(): Record<TodaySectionId, boolean> {
+  const defaults = getDefaultTodaySections();
+  try {
+    const raw = localStorage.getItem(KEYS.TODAY_SECTIONS);
+    if (!raw) return defaults;
+    return { ...defaults, ...JSON.parse(raw) };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveTodaySections(sections: Record<TodaySectionId, boolean>): void {
+  try {
+    localStorage.setItem(KEYS.TODAY_SECTIONS, JSON.stringify(sections));
   } catch {
     // ignore
   }
