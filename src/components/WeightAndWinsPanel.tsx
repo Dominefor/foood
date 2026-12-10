@@ -38,9 +38,12 @@ export const WeightAndWinsPanel: React.FC<WeightAndWinsPanelProps> = ({
 
   const initialDraft = log.weightKg ?? latestLoggedWeight ?? profile.currentWeightKg;
   const [draftWeight, setDraftWeight] = useState<number>(initialDraft);
+  const [weightInput, setWeightInput] = useState<string>(String(initialDraft));
 
   useEffect(() => {
-    setDraftWeight(log.weightKg ?? latestLoggedWeight ?? profile.currentWeightKg);
+    const nextVal = log.weightKg ?? latestLoggedWeight ?? profile.currentWeightKg;
+    setDraftWeight(nextVal);
+    setWeightInput(String(nextVal));
   }, [selectedDate, log.weightKg, latestLoggedWeight, profile.currentWeightKg]);
 
   const window14 = useMemo(() => {
@@ -92,11 +95,17 @@ export const WeightAndWinsPanel: React.FC<WeightAndWinsPanelProps> = ({
 
   const handleAdjust = (delta: number) => {
     playBambooTapSound();
-    setDraftWeight((prev) => Math.max(35, Math.min(180, Math.round((prev + delta) * 10) / 10)));
+    const next = Math.max(30, Math.min(200, Math.round((draftWeight + delta) * 10) / 10));
+    setDraftWeight(next);
+    setWeightInput(String(next));
   };
 
   const handleSaveWeight = () => {
-    const clean = Math.max(35, Math.min(180, Math.round(draftWeight * 10) / 10));
+    const parsed = Number(weightInput.replace(',', '.').trim());
+    const base = Number.isFinite(parsed) && parsed >= 30 && parsed <= 200 ? parsed : draftWeight;
+    const clean = Math.max(30, Math.min(200, Math.round(base * 10) / 10));
+    setDraftWeight(clean);
+    setWeightInput(String(clean));
     playBambooTapSound();
     onSetWeight(clean);
     onShowWarmToast(pickRandomFrom(WEIGHT_LOG_TOASTS));
@@ -183,12 +192,27 @@ export const WeightAndWinsPanel: React.FC<WeightAndWinsPanelProps> = ({
               <Minus className="w-4 h-4" />
             </button>
             <input
-              type="number"
-              step="0.1"
-              min={35}
-              max={180}
-              value={draftWeight}
-              onChange={(e) => setDraftWeight(Number(e.target.value) || profile.currentWeightKg)}
+              type="text"
+              inputMode="decimal"
+              value={weightInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setWeightInput(raw);
+                const parsed = Number(raw.replace(',', '.').trim());
+                if (raw.trim() !== '' && Number.isFinite(parsed) && parsed >= 30 && parsed <= 200) {
+                  setDraftWeight(Math.round(parsed * 10) / 10);
+                }
+              }}
+              onBlur={() => {
+                const parsed = Number(weightInput.replace(',', '.').trim());
+                if (!Number.isFinite(parsed) || parsed < 30 || parsed > 200) {
+                  setWeightInput(String(draftWeight));
+                } else {
+                  const clean = Math.round(parsed * 10) / 10;
+                  setDraftWeight(clean);
+                  setWeightInput(String(clean));
+                }
+              }}
               aria-label="Вес в килограммах"
               className="w-20 bg-transparent text-center font-mono-num text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6] focus:outline-none"
             />

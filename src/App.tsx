@@ -4,9 +4,11 @@ import {
   BookOpen,
   CalendarDays,
   Compass,
+  Moon,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
+  Sun,
   UtensilsCrossed,
   X,
 } from 'lucide-react';
@@ -40,6 +42,7 @@ import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
 import { playBambooTapSound, setGlobalSoundEnabled } from './utils/sounds';
 import { WORKOUT_TOASTS, pickRandomFrom } from './data/warmMessages';
 import {
+  applyThemeClass,
   buildBackupPayload,
   getEmptyLog,
   getTodayKey,
@@ -49,8 +52,8 @@ import {
   loadMealPlan,
   loadPantrySelection,
   loadProfile,
+  loadSessionTheme,
   loadShoppingChecked,
-  loadTheme,
   loadTourSeen,
   parseBackupPayload,
   saveCustomRecipes,
@@ -59,6 +62,7 @@ import {
   saveMealPlan,
   savePantrySelection,
   saveProfile,
+  saveSessionTheme,
   saveShoppingChecked,
   saveTheme,
   saveTourSeen,
@@ -90,8 +94,10 @@ function isInsideQuietHours(startHHMM: string, endHHMM: string): boolean {
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('today');
   const [recipesMode, setRecipesMode] = useState<'catalog' | 'planner'>('catalog');
-  const [theme, setTheme] = useState<ThemeMode>(() => loadTheme());
   const [profile, setProfile] = useState<UserProfile>(() => loadProfile());
+  const [theme, setTheme] = useState<ThemeMode>(
+    () => loadSessionTheme() || loadProfile().defaultTheme
+  );
   const [logs, setLogs] = useState<Record<string, DailyLog>>(() => loadLogs());
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayKey());
   const [favoriteIds, setFavoriteIds] = useState<string[]>(() => loadFavoriteIds());
@@ -150,7 +156,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    saveTheme(theme);
+    applyThemeClass(theme);
   }, [theme]);
 
   useEffect(() => {
@@ -476,6 +482,21 @@ export default function App() {
     saveProfile(next);
   };
 
+  const handleQuickToggleTheme = () => {
+    playBambooTapSound();
+    setTheme((prev) => {
+      const next: ThemeMode = prev === 'dark' ? 'light' : 'dark';
+      saveSessionTheme(next);
+      return next;
+    });
+  };
+
+  const handleSelectDefaultTheme = (nextDefault: ThemeMode) => {
+    saveSessionTheme(null);
+    saveTheme(nextDefault);
+    setTheme(nextDefault);
+  };
+
   const handleExportBackup = () => {
     const nowIso = new Date().toISOString();
     const updatedProfile = { ...profile, lastBackupAt: nowIso };
@@ -552,7 +573,22 @@ export default function App() {
             })}
           </nav>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleQuickToggleTheme}
+              aria-label={
+                theme === 'dark' ? 'Включить дневную тему' : 'Включить ночную тему'
+              }
+              title={theme === 'dark' ? 'Дневная тема' : 'Ночная тема'}
+              className="min-h-[40px] min-w-[40px] rounded-xl border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/60 dark:hover:bg-stone-800 inline-flex items-center justify-center shrink-0 transition-colors"
+            >
+              {theme === 'dark' ? (
+                <Sun className="w-4 h-4 text-[#D4B98C]" />
+              ) : (
+                <Moon className="w-4 h-4 text-[#4B754A]" />
+              )}
+            </button>
             <button
               type="button"
               onClick={() => setProfileOpen(true)}
@@ -770,8 +806,7 @@ export default function App() {
       <ProfileAndBackupModal
         isOpen={profileOpen}
         profile={profile}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
+        onSelectDefaultTheme={handleSelectDefaultTheme}
         onUpdateProfile={handleUpdateProfile}
         onExportBackup={handleExportBackup}
         onImportBackup={handleImportBackup}

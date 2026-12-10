@@ -31,8 +31,12 @@
     <script>
       (function () {
         try {
-          var saved = localStorage.getItem('midori_theme');
-          if (saved === 'light') {
+          var sessionTheme = sessionStorage.getItem('midori_session_theme_v1');
+          var rawProfile = localStorage.getItem('midori_profile_v1');
+          var profileTheme = rawProfile ? JSON.parse(rawProfile).defaultTheme : null;
+          var fallbackTheme = localStorage.getItem('midori_theme');
+          var resolved = sessionTheme || profileTheme || fallbackTheme || 'dark';
+          if (resolved === 'light') {
             document.documentElement.classList.remove('dark');
           } else {
             document.documentElement.classList.add('dark');

@@ -181,6 +181,7 @@ export const DEFAULT_PROFILE: UserProfile = {
   soundEffectsEnabled: true,
   quietHoursStart: '22:00',
   quietHoursEnd: '08:00',
+  defaultTheme: 'dark',
   lastBackupAt: null,
   backupReminderDays: 7,
 };
@@ -188,8 +189,15 @@ export const DEFAULT_PROFILE: UserProfile = {
 export function loadProfile(): UserProfile {
   try {
     const raw = localStorage.getItem(KEYS.PROFILE);
-    if (!raw) return DEFAULT_PROFILE;
-    return { ...DEFAULT_PROFILE, ...JSON.parse(raw) };
+    if (!raw) {
+      return { ...DEFAULT_PROFILE, defaultTheme: loadTheme() };
+    }
+    const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    return {
+      ...DEFAULT_PROFILE,
+      defaultTheme: parsed.defaultTheme || loadTheme(),
+      ...parsed,
+    };
   } catch {
     return DEFAULT_PROFILE;
   }
@@ -325,9 +333,8 @@ export function loadTheme(): ThemeMode {
   }
 }
 
-export function saveTheme(theme: ThemeMode): void {
+export function applyThemeClass(theme: ThemeMode): void {
   try {
-    localStorage.setItem(KEYS.THEME, theme);
     if (theme === 'dark') {
       document.documentElement.classList.add('dark');
     } else {
@@ -336,6 +343,39 @@ export function saveTheme(theme: ThemeMode): void {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', theme === 'dark' ? '#121412' : '#F7F4EE');
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function saveTheme(theme: ThemeMode): void {
+  try {
+    localStorage.setItem(KEYS.THEME, theme);
+    applyThemeClass(theme);
+  } catch {
+    // ignore
+  }
+}
+
+const SESSION_THEME_KEY = 'midori_session_theme_v1';
+
+export function loadSessionTheme(): ThemeMode | null {
+  try {
+    const raw = sessionStorage.getItem(SESSION_THEME_KEY);
+    if (raw === 'light' || raw === 'dark') return raw;
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveSessionTheme(theme: ThemeMode | null): void {
+  try {
+    if (!theme) {
+      sessionStorage.removeItem(SESSION_THEME_KEY);
+    } else {
+      sessionStorage.setItem(SESSION_THEME_KEY, theme);
     }
   } catch {
     // ignore

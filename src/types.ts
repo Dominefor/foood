@@ -41,6 +41,7 @@ export interface UserProfile {
   soundEffectsEnabled: boolean;
   quietHoursStart: string;
   quietHoursEnd: string;
+  defaultTheme: ThemeMode;
   lastBackupAt: string | null;
   backupReminderDays: number;
 }

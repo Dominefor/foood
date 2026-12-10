@@ -9,8 +9,7 @@ import { PWAInstallButton } from './PWAControls';
 interface ProfileAndBackupModalProps {
   isOpen: boolean;
   profile: UserProfile;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
+  onSelectDefaultTheme: (next: ThemeMode) => void;
   onUpdateProfile: (next: UserProfile) => void;
   onExportBackup: () => void;
   onImportBackup: (jsonText: string) => void;
@@ -18,11 +17,67 @@ interface ProfileAndBackupModalProps {
   onClose: () => void;
 }
 
+type NumericFieldKey =
+  | 'heightCm'
+  | 'currentWeightKg'
+  | 'targetWeightKg'
+  | 'proteinPerKg'
+  | 'fatPerKg'
+  | 'carbsPerKg'
+  | 'dailyCalories'
+  | 'proteinTargetG'
+  | 'fatTargetG'
+  | 'carbsTargetG'
+  | 'satFatLimitG'
+  | 'fiberTargetG'
+  | 'waterTargetMl';
+
+function extractNumTexts(p: UserProfile): Record<NumericFieldKey, string> {
+  return {
+    heightCm: String(p.heightCm),
+    currentWeightKg: String(p.currentWeightKg),
+    targetWeightKg: String(p.targetWeightKg),
+    proteinPerKg: String(p.proteinPerKg),
+    fatPerKg: String(p.fatPerKg),
+    carbsPerKg: String(p.carbsPerKg),
+    dailyCalories: String(p.dailyCalories),
+    proteinTargetG: String(p.proteinTargetG),
+    fatTargetG: String(p.fatTargetG),
+    carbsTargetG: String(p.carbsTargetG),
+    satFatLimitG: String(p.satFatLimitG),
+    fiberTargetG: String(p.fiberTargetG),
+    waterTargetMl: String(p.waterTargetMl),
+  };
+}
+
+const NUMERIC_BOUNDS: Record<
+  NumericFieldKey,
+  { min: number; max: number; decimals: number; recalc: boolean }
+> = {
+  heightCm: { min: 130, max: 215, decimals: 0, recalc: true },
+  currentWeightKg: { min: 30, max: 200, decimals: 1, recalc: true },
+  targetWeightKg: { min: 30, max: 180, decimals: 1, recalc: false },
+  proteinPerKg: { min: 0.6, max: 2.5, decimals: 1, recalc: true },
+  fatPerKg: { min: 0.4, max: 1.8, decimals: 1, recalc: true },
+  carbsPerKg: { min: 0.8, max: 5.5, decimals: 1, recalc: true },
+  dailyCalories: { min: 1100, max: 4000, decimals: 0, recalc: false },
+  proteinTargetG: { min: 35, max: 240, decimals: 0, recalc: false },
+  fatTargetG: { min: 25, max: 160, decimals: 0, recalc: false },
+  carbsTargetG: { min: 50, max: 450, decimals: 0, recalc: false },
+  satFatLimitG: { min: 6, max: 35, decimals: 0, recalc: false },
+  fiberTargetG: { min: 12, max: 60, decimals: 0, recalc: false },
+  waterTargetMl: { min: 900, max: 4000, decimals: 0, recalc: false },
+};
+
+function roundWithDecimals(val: number, decimals: number): number {
+  const factor = decimals === 0 ? 1 : Math.pow(10, decimals);
+  return Math.round(val * factor) / factor;
+}
+
 export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
   isOpen,
   profile,
-  theme,
-  onToggleTheme,
+  onSelectDefaultTheme,
   onUpdateProfile,
   onExportBackup,
   onImportBackup,
@@ -30,27 +85,44 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
   onClose,
 }) => {
   const [draft, setDraft] = useState<UserProfile>(profile);
+  const [numTexts, setNumTexts] = useState<Record<NumericFieldKey, string>>(() =>
+    extractNumTexts(profile)
+  );
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateMsg, setUpdateMsg] = useState<string | null>(null);
   const [updateReady, setUpdateReady] = useState<boolean>(() => isPwaUpdateAvailable());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const prevOpenRef = useRef(false);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && !prevOpenRef.current) {
       setDraft(profile);
+      setNumTexts(extractNumTexts(profile));
       setStatusMsg(null);
       setConfirmReset(false);
       setUpdateMsg(null);
       setUpdateReady(isPwaUpdateAvailable());
     }
+    prevOpenRef.current = isOpen;
   }, [isOpen, profile]);
 
   if (!isOpen) return null;
 
-  const handleRecalculatePerKg = (patch: Partial<UserProfile>) => {
-    const merged = { ...draft, ...patch };
+  const applyRecalculate = (
+    base: UserProfile,
+    patch: Partial<UserProfile>,
+    preserveField?: NumericFieldKey
+  ): UserProfile => {
+    const merged = { ...base, ...patch };
+    if (merged.macroCalcMode === 'manual' && !('goalMode' in patch)) {
+      setDraft(merged);
+      const nextTexts = extractNumTexts(merged);
+      if (preserveField) nextTexts[preserveField] = numTexts[preserveField];
+      setNumTexts(nextTexts);
+      return merged;
+    }
     const recalculated = calculateTargetsFromProfile(
       merged.heightCm,
       merged.currentWeightKg,
@@ -63,20 +135,106 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
         carbsPerKg: merged.carbsPerKg,
       }
     );
-    setDraft({ ...merged, ...recalculated });
+    const updated =
+      merged.macroCalcMode === 'manual'
+        ? {
+            ...merged,
+            satFatLimitG: recalculated.satFatLimitG,
+            fiberTargetG: recalculated.fiberTargetG,
+          }
+        : { ...merged, ...recalculated };
+    setDraft(updated);
+    const nextTexts = extractNumTexts(updated);
+    if (preserveField) nextTexts[preserveField] = numTexts[preserveField];
+    setNumTexts(nextTexts);
+    return updated;
+  };
+
+  const handleNumericChange = (field: NumericFieldKey, raw: string) => {
+    setNumTexts((prev) => ({ ...prev, [field]: raw }));
+    const normalized = raw.replace(',', '.').trim();
+    if (!normalized || normalized.endsWith('.')) return;
+    const parsed = Number(normalized);
+    const bounds = NUMERIC_BOUNDS[field];
+    if (!Number.isFinite(parsed) || parsed < bounds.min || parsed > bounds.max) return;
+    const clean = roundWithDecimals(parsed, bounds.decimals);
+
+    if (bounds.recalc) {
+      const merged = { ...draft, [field]: clean };
+      if (merged.macroCalcMode === 'per_kg') {
+        const recalculated = calculateTargetsFromProfile(
+          merged.heightCm,
+          merged.currentWeightKg,
+          merged.age,
+          merged.goalMode,
+          {
+            macroCalcMode: merged.macroCalcMode,
+            proteinPerKg: merged.proteinPerKg,
+            fatPerKg: merged.fatPerKg,
+            carbsPerKg: merged.carbsPerKg,
+          }
+        );
+        const updated = { ...merged, ...recalculated };
+        setDraft(updated);
+        const synced = extractNumTexts(updated);
+        synced[field] = raw;
+        setNumTexts(synced);
+      } else {
+        setDraft(merged);
+      }
+    } else {
+      setDraft((prev) => ({ ...prev, [field]: clean }));
+    }
+  };
+
+  const handleNumericBlur = (field: NumericFieldKey) => {
+    const bounds = NUMERIC_BOUNDS[field];
+    const normalized = numTexts[field].replace(',', '.').trim();
+    const parsed = Number(normalized);
+    const valid = Number.isFinite(parsed) && normalized !== '';
+    const clamped = valid
+      ? roundWithDecimals(Math.max(bounds.min, Math.min(bounds.max, parsed)), bounds.decimals)
+      : draft[field];
+
+    if (bounds.recalc && draft.macroCalcMode === 'per_kg') {
+      const merged = { ...draft, [field]: clamped };
+      const recalculated = calculateTargetsFromProfile(
+        merged.heightCm,
+        merged.currentWeightKg,
+        merged.age,
+        merged.goalMode,
+        {
+          macroCalcMode: merged.macroCalcMode,
+          proteinPerKg: merged.proteinPerKg,
+          fatPerKg: merged.fatPerKg,
+          carbsPerKg: merged.carbsPerKg,
+        }
+      );
+      const updated = { ...merged, ...recalculated };
+      setDraft(updated);
+      setNumTexts(extractNumTexts(updated));
+    } else {
+      const updated = { ...draft, [field]: clamped };
+      setDraft(updated);
+      setNumTexts((prev) => ({ ...prev, [field]: String(clamped) }));
+    }
   };
 
   const handleCalcModeSwitch = (mode: MacroCalcMode) => {
     if (mode === 'per_kg') {
-      const pPerKg = Math.round((draft.proteinTargetG / draft.currentWeightKg) * 10) / 10;
-      const fPerKg = Math.round((draft.fatTargetG / draft.currentWeightKg) * 10) / 10;
-      const cPerKg = Math.round((draft.carbsTargetG / draft.currentWeightKg) * 10) / 10;
-      handleRecalculatePerKg({
-        macroCalcMode: 'per_kg',
-        proteinPerKg: pPerKg,
-        fatPerKg: fPerKg,
-        carbsPerKg: cPerKg,
-      });
+      const safeWeight = Math.max(30, draft.currentWeightKg);
+      const pPerKg = Math.round((draft.proteinTargetG / safeWeight) * 10) / 10;
+      const fPerKg = Math.round((draft.fatTargetG / safeWeight) * 10) / 10;
+      const cPerKg = Math.round((draft.carbsTargetG / safeWeight) * 10) / 10;
+      applyRecalculate(
+        { ...draft, macroCalcMode: 'per_kg' },
+        {
+          macroCalcMode: 'per_kg',
+          proteinPerKg: pPerKg,
+          fatPerKg: fPerKg,
+          carbsPerKg: cPerKg,
+        }
+      );
     } else {
       setDraft({ ...draft, macroCalcMode: 'manual' });
     }
@@ -84,7 +242,36 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
-    onUpdateProfile(draft);
+    let finalDraft = { ...draft };
+    (Object.keys(NUMERIC_BOUNDS) as NumericFieldKey[]).forEach((field) => {
+      const bounds = NUMERIC_BOUNDS[field];
+      const normalized = numTexts[field].replace(',', '.').trim();
+      const parsed = Number(normalized);
+      if (normalized !== '' && Number.isFinite(parsed)) {
+        finalDraft[field] = roundWithDecimals(
+          Math.max(bounds.min, Math.min(bounds.max, parsed)),
+          bounds.decimals
+        );
+      }
+    });
+    if (finalDraft.macroCalcMode === 'per_kg') {
+      const recalculated = calculateTargetsFromProfile(
+        finalDraft.heightCm,
+        finalDraft.currentWeightKg,
+        finalDraft.age,
+        finalDraft.goalMode,
+        {
+          macroCalcMode: finalDraft.macroCalcMode,
+          proteinPerKg: finalDraft.proteinPerKg,
+          fatPerKg: finalDraft.fatPerKg,
+          carbsPerKg: finalDraft.carbsPerKg,
+        }
+      );
+      finalDraft = { ...finalDraft, ...recalculated };
+    }
+    setDraft(finalDraft);
+    setNumTexts(extractNumTexts(finalDraft));
+    onUpdateProfile(finalDraft);
     setStatusMsg('Твои настройки бережно сохранены.');
   };
 
@@ -161,21 +348,9 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
           </button>
         </div>
 
-        {/* Тема, гид и установка на iPhone */}
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-2.5 pb-5 border-b border-stone-200 dark:border-stone-800">
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              className="inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/60 dark:hover:bg-stone-800 transition-colors"
-            >
-              {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-[#D4B98C]" />
-              ) : (
-                <Moon className="w-4 h-4 text-[#4B754A]" />
-              )}
-              <span>{theme === 'dark' ? 'Светлая тема' : 'Тёмный дзен'}</span>
-            </button>
+        {/* Тема по умолчанию, гид и установка на iPhone */}
+        <div className="mt-5 space-y-4 pb-5 border-b border-stone-200 dark:border-stone-800">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
             <button
               type="button"
               onClick={() => {
@@ -187,8 +362,59 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
               <HelpCircle className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />
               <span>Гид по Мидори</span>
             </button>
+            <PWAInstallButton />
           </div>
-          <PWAInstallButton />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                Вид по умолчанию при открытии
+              </h4>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Быстро переключить тему в любой момент можно иконкой рядом с «Профиль»
+              </p>
+            </div>
+            <div className="inline-flex p-1 rounded-xl bg-white dark:bg-[#121412] border border-stone-200 dark:border-stone-800 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  playBambooTapSound();
+                  const updated: UserProfile = { ...draft, defaultTheme: 'light' };
+                  setDraft(updated);
+                  onSelectDefaultTheme('light');
+                  onUpdateProfile(updated);
+                  setStatusMsg('Дневная тема выбрана по умолчанию.');
+                }}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  draft.defaultTheme === 'light'
+                    ? 'bg-[#4B754A] text-white'
+                    : 'text-stone-600 dark:text-stone-400'
+                }`}
+              >
+                <Sun className="w-3.5 h-3.5" />
+                <span>Дневная</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playBambooTapSound();
+                  const updated: UserProfile = { ...draft, defaultTheme: 'dark' };
+                  setDraft(updated);
+                  onSelectDefaultTheme('dark');
+                  onUpdateProfile(updated);
+                  setStatusMsg('Ночная тема выбрана по умолчанию.');
+                }}
+                className={`min-h-[38px] px-3 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                  draft.defaultTheme === 'dark'
+                    ? 'bg-[#85AD84] text-[#121412]'
+                    : 'text-stone-600 dark:text-stone-400'
+                }`}
+              >
+                <Moon className="w-3.5 h-3.5" />
+                <span>Ночная</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <form onSubmit={handleSave} className="mt-5 space-y-5">
@@ -210,41 +436,33 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
               <label className="block">
                 <span className="text-xs text-stone-500 dark:text-stone-400">Рост (см)</span>
                 <input
-                  type="number"
-                  min={140}
-                  max={200}
-                  value={draft.heightCm}
-                  onChange={(e) =>
-                    handleRecalculatePerKg({ heightCm: Number(e.target.value) || 170 })
-                  }
+                  type="text"
+                  inputMode="decimal"
+                  value={numTexts.heightCm}
+                  onChange={(e) => handleNumericChange('heightCm', e.target.value)}
+                  onBlur={() => handleNumericBlur('heightCm')}
                   className="mt-1 w-full min-h-[44px] rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                 />
               </label>
               <label className="block">
                 <span className="text-xs text-stone-500 dark:text-stone-400">Вес (кг)</span>
                 <input
-                  type="number"
-                  step="0.5"
-                  min={40}
-                  max={140}
-                  value={draft.currentWeightKg}
-                  onChange={(e) =>
-                    handleRecalculatePerKg({ currentWeightKg: Number(e.target.value) || 63 })
-                  }
+                  type="text"
+                  inputMode="decimal"
+                  value={numTexts.currentWeightKg}
+                  onChange={(e) => handleNumericChange('currentWeightKg', e.target.value)}
+                  onBlur={() => handleNumericBlur('currentWeightKg')}
                   className="mt-1 w-full min-h-[44px] rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                 />
               </label>
               <label className="block">
                 <span className="text-xs text-stone-500 dark:text-stone-400">Комфорт. вес</span>
                 <input
-                  type="number"
-                  step="0.5"
-                  min={40}
-                  max={120}
-                  value={draft.targetWeightKg}
-                  onChange={(e) =>
-                    setDraft({ ...draft, targetWeightKg: Number(e.target.value) || 59 })
-                  }
+                  type="text"
+                  inputMode="decimal"
+                  value={numTexts.targetWeightKg}
+                  onChange={(e) => handleNumericChange('targetWeightKg', e.target.value)}
+                  onBlur={() => handleNumericBlur('targetWeightKg')}
                   className="mt-1 w-full min-h-[44px] rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                 />
               </label>
@@ -255,7 +473,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => handleRecalculatePerKg({ goalMode: opt.id })}
+                  onClick={() => applyRecalculate(draft, { goalMode: opt.id })}
                   className={`min-h-[42px] px-3.5 py-2 rounded-xl text-xs font-medium transition-colors whitespace-nowrap ${
                     draft.goalMode === opt.id
                       ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
@@ -311,16 +529,11 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                       Белок (г/кг)
                     </span>
                     <input
-                      type="number"
-                      step="0.1"
-                      min={0.8}
-                      max={2.5}
-                      value={draft.proteinPerKg}
-                      onChange={(e) =>
-                        handleRecalculatePerKg({
-                          proteinPerKg: Math.max(0.5, Number(e.target.value) || 1.35),
-                        })
-                      }
+                      type="text"
+                      inputMode="decimal"
+                      value={numTexts.proteinPerKg}
+                      onChange={(e) => handleNumericChange('proteinPerKg', e.target.value)}
+                      onBlur={() => handleNumericBlur('proteinPerKg')}
                       className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                     />
                     <span className="mt-1 block text-[11px] font-mono-num text-[#4B754A] dark:text-[#85AD84]">
@@ -333,16 +546,11 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                       Жиры (г/кг)
                     </span>
                     <input
-                      type="number"
-                      step="0.1"
-                      min={0.5}
-                      max={1.5}
-                      value={draft.fatPerKg}
-                      onChange={(e) =>
-                        handleRecalculatePerKg({
-                          fatPerKg: Math.max(0.4, Number(e.target.value) || 0.9),
-                        })
-                      }
+                      type="text"
+                      inputMode="decimal"
+                      value={numTexts.fatPerKg}
+                      onChange={(e) => handleNumericChange('fatPerKg', e.target.value)}
+                      onBlur={() => handleNumericBlur('fatPerKg')}
                       className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                     />
                     <span className="mt-1 block text-[11px] font-mono-num text-[#4B754A] dark:text-[#85AD84]">
@@ -355,16 +563,11 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                       Углеводы (г/кг)
                     </span>
                     <input
-                      type="number"
-                      step="0.1"
-                      min={1.0}
-                      max={5.0}
-                      value={draft.carbsPerKg}
-                      onChange={(e) =>
-                        handleRecalculatePerKg({
-                          carbsPerKg: Math.max(0.8, Number(e.target.value) || 2.8),
-                        })
-                      }
+                      type="text"
+                      inputMode="decimal"
+                      value={numTexts.carbsPerKg}
+                      onChange={(e) => handleNumericChange('carbsPerKg', e.target.value)}
+                      onBlur={() => handleNumericBlur('carbsPerKg')}
                       className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                     />
                     <span className="mt-1 block text-[11px] font-mono-num text-[#4B754A] dark:text-[#85AD84]">
@@ -382,7 +585,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                     <button
                       key={preset.p}
                       type="button"
-                      onClick={() => handleRecalculatePerKg({ proteinPerKg: preset.p })}
+                      onClick={() => applyRecalculate(draft, { proteinPerKg: preset.p })}
                       className={`px-2.5 py-1.5 rounded-lg text-[11px] font-medium border transition-colors ${
                         Math.abs(draft.proteinPerKg - preset.p) < 0.05
                           ? 'border-[#4B754A] text-[#4B754A] dark:border-[#85AD84] dark:text-[#85AD84]'
@@ -399,73 +602,66 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Калории (ккал)</span>
                   <input
-                    type="number"
-                    min={1200}
-                    step={10}
-                    value={draft.dailyCalories}
-                    onChange={(e) =>
-                      setDraft({ ...draft, dailyCalories: Number(e.target.value) || 1700 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.dailyCalories}
+                    onChange={(e) => handleNumericChange('dailyCalories', e.target.value)}
+                    onBlur={() => handleNumericBlur('dailyCalories')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Белок (г)</span>
                   <input
-                    type="number"
-                    min={40}
-                    value={draft.proteinTargetG}
-                    onChange={(e) =>
-                      setDraft({ ...draft, proteinTargetG: Number(e.target.value) || 85 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.proteinTargetG}
+                    onChange={(e) => handleNumericChange('proteinTargetG', e.target.value)}
+                    onBlur={() => handleNumericBlur('proteinTargetG')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Жиры (г)</span>
                   <input
-                    type="number"
-                    min={30}
-                    value={draft.fatTargetG}
-                    onChange={(e) =>
-                      setDraft({ ...draft, fatTargetG: Number(e.target.value) || 55 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.fatTargetG}
+                    onChange={(e) => handleNumericChange('fatTargetG', e.target.value)}
+                    onBlur={() => handleNumericBlur('fatTargetG')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Углеводы (г)</span>
                   <input
-                    type="number"
-                    min={60}
-                    value={draft.carbsTargetG}
-                    onChange={(e) =>
-                      setDraft({ ...draft, carbsTargetG: Number(e.target.value) || 180 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.carbsTargetG}
+                    onChange={(e) => handleNumericChange('carbsTargetG', e.target.value)}
+                    onBlur={() => handleNumericBlur('carbsTargetG')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Насыщ. жиры ≤ (г)</span>
                   <input
-                    type="number"
-                    min={8}
-                    value={draft.satFatLimitG}
-                    onChange={(e) =>
-                      setDraft({ ...draft, satFatLimitG: Number(e.target.value) || 16 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.satFatLimitG}
+                    onChange={(e) => handleNumericChange('satFatLimitG', e.target.value)}
+                    onBlur={() => handleNumericBlur('satFatLimitG')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
                 <label className="block">
                   <span className="text-xs text-stone-500 dark:text-stone-400">Клетчатка ≥ (г)</span>
                   <input
-                    type="number"
-                    min={15}
-                    value={draft.fiberTargetG}
-                    onChange={(e) =>
-                      setDraft({ ...draft, fiberTargetG: Number(e.target.value) || 28 })
-                    }
+                    type="text"
+                    inputMode="numeric"
+                    value={numTexts.fiberTargetG}
+                    onChange={(e) => handleNumericChange('fiberTargetG', e.target.value)}
+                    onBlur={() => handleNumericBlur('fiberTargetG')}
                     className="mt-1 w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                   />
                 </label>
@@ -476,26 +672,22 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
               <label className="block">
                 <span className="text-xs text-stone-500 dark:text-stone-400">Насыщ. жиры ≤ (г)</span>
                 <input
-                  type="number"
-                  min={8}
-                  max={30}
-                  value={draft.satFatLimitG}
-                  onChange={(e) =>
-                    setDraft({ ...draft, satFatLimitG: Number(e.target.value) || 16 })
-                  }
+                  type="text"
+                  inputMode="numeric"
+                  value={numTexts.satFatLimitG}
+                  onChange={(e) => handleNumericChange('satFatLimitG', e.target.value)}
+                  onBlur={() => handleNumericBlur('satFatLimitG')}
                   className="mt-1 w-full min-h-[42px] rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                 />
               </label>
               <label className="block">
                 <span className="text-xs text-stone-500 dark:text-stone-400">Норма воды (мл)</span>
                 <input
-                  type="number"
-                  min={1000}
-                  step={50}
-                  value={draft.waterTargetMl}
-                  onChange={(e) =>
-                    setDraft({ ...draft, waterTargetMl: Number(e.target.value) || 1850 })
-                  }
+                  type="text"
+                  inputMode="numeric"
+                  value={numTexts.waterTargetMl}
+                  onChange={(e) => handleNumericChange('waterTargetMl', e.target.value)}
+                  onBlur={() => handleNumericBlur('waterTargetMl')}
                   className="mt-1 w-full min-h-[42px] rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 px-3 text-sm font-mono-num text-[#1E211E] dark:text-[#EFECE6]"
                 />
               </label>
@@ -633,10 +825,12 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                       playBambooTapSound();
                       const resetNext: UserProfile = {
                         ...DEFAULT_PROFILE,
+                        defaultTheme: draft.defaultTheme,
                         soundEffectsEnabled: draft.soundEffectsEnabled,
                         lastBackupAt: draft.lastBackupAt,
                       };
                       setDraft(resetNext);
+                      setNumTexts(extractNumTexts(resetNext));
                       onUpdateProfile(resetNext);
                       setConfirmReset(false);
                       setStatusMsg('Параметры возвращены к средним комфортным ориентирам.');
