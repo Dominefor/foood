@@ -26,6 +26,7 @@ export interface UserProfile {
   targetWeightKg: number;
   goalMode: GoalMode;
   macroCalcMode: MacroCalcMode;
+  customDailyCalories?: number | null;
   proteinPerKg: number;
   fatPerKg: number;
   carbsPerKg: number;
@@ -182,6 +183,9 @@ export interface DailyLog {
   feelGoodWins?: string[];
   eveningGratitude?: string;
   eveningKitchenClosed?: boolean;
+  eveningPromptKey?: string;
+  eveningTeaDone?: boolean;
+  eveningDigitalRestDone?: boolean;
 }
 
 export interface PlannedMealSlot {

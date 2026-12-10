@@ -31,10 +31,10 @@ interface TourStep {
 
 const TOUR_STEPS: TourStep[] = [
   {
-    title: 'Добро пожаловать в «Мидори»',
-    subtitle: 'Спокойный спутник заботы о себе · без запретов и жёстких диет',
+    title: 'Добро пожаловать в «Ю-Баланс»',
+    subtitle: '裕 · 湯 · 夢 — душевный покой, согревающее тепло и гармония без диет',
     description:
-      'Здесь всё собрано под твой вкус и ритм в Екатеринбурге: японская, китайская, русская и европейская кухня, забота о холестерине, домашняя разминка и поддержка в загруженные дни.',
+      '«Ю-Баланс» создан для тебя: здесь объединяются твоё имя, центр Юмэ (夢 — мечта), иероглифы 裕 (Yu — душевный покой и изобилие) и 湯 (Yu — согревающее тепло чая). Всё собрано под твой вкус и ритм в Екатеринбурге: азиатская и домашняя кухня, забота о сосудах, разминки и поддержка.',
     bullets: [
       'Все записи хранятся прямо в телефоне — приложение работает даже без интернета.',
       'В настройках профиля можно подобрать комфортный ориентир калорий и белка (в г или г/кг веса).',
@@ -150,7 +150,7 @@ export const AppTourModal: React.FC<AppTourModalProps> = ({ isOpen, onClose }) =
             <div className="absolute bottom-3 left-5 right-5 flex items-center gap-2 text-xs text-[#EFECE6]">
               <Icon className="w-4 h-4 text-[#D4B98C]" />
               <span>
-                Шаг {stepIdx + 1} из {TOUR_STEPS.length} · Гид по «Мидори»
+                Шаг {stepIdx + 1} из {TOUR_STEPS.length} · Гид по «Ю-Балансу»
               </span>
             </div>
           </div>
@@ -159,7 +159,7 @@ export const AppTourModal: React.FC<AppTourModalProps> = ({ isOpen, onClose }) =
             <div className="flex items-center gap-2 text-xs text-stone-500 dark:text-[#D4B98C]">
               <Icon className="w-4 h-4" />
               <span>
-                Шаг {stepIdx + 1} из {TOUR_STEPS.length} · Гид по «Мидори»
+                Шаг {stepIdx + 1} из {TOUR_STEPS.length} · Гид по «Ю-Балансу»
               </span>
             </div>
             <button

@@ -110,6 +110,7 @@ export function calculateTargetsFromProfile(
     proteinPerKg?: number;
     fatPerKg?: number;
     carbsPerKg?: number;
+    customDailyCalories?: number | null;
   }
 ) {
   const calcMode = options?.macroCalcMode || 'per_kg';
@@ -123,7 +124,18 @@ export function calculateTargetsFromProfile(
   const deficit =
     goalMode === 'gentle_loss' ? 200 : goalMode === 'cholesterol_focus' ? 150 : 0;
 
-  const dailyCalories = Math.max(1400, Math.round((maintenance - deficit) / 10) * 10);
+  const formulaCalories = Math.max(1200, Math.round((maintenance - deficit) / 10) * 10);
+
+  const hasCustomKcal =
+    typeof options?.customDailyCalories === 'number' &&
+    Number.isFinite(options.customDailyCalories) &&
+    options.customDailyCalories >= 1000 &&
+    options.customDailyCalories <= 3500;
+
+  const dailyCalories = hasCustomKcal
+    ? Math.round(options.customDailyCalories! / 10) * 10
+    : formulaCalories;
+
   const proteinTargetG = Math.round(weightKg * proteinPerKg);
   const fatTargetG = Math.round(weightKg * fatPerKg);
   const satFatLimitG = goalMode === 'cholesterol_focus' ? 14 : 16;
@@ -131,17 +143,17 @@ export function calculateTargetsFromProfile(
   const carbsPerKg =
     options?.carbsPerKg ??
     Math.max(
-      1.5,
+      1.2,
       Math.round(((dailyCalories - proteinTargetG * 4 - fatTargetG * 9) / 4 / weightKg) * 10) / 10
     );
 
   const carbsTargetG =
-    calcMode === 'per_kg' && options?.carbsPerKg
+    calcMode === 'per_kg' && options?.carbsPerKg && !hasCustomKcal
       ? Math.round(weightKg * options.carbsPerKg)
-      : Math.max(100, Math.round((dailyCalories - proteinTargetG * 4 - fatTargetG * 9) / 4));
+      : Math.max(60, Math.round((dailyCalories - proteinTargetG * 4 - fatTargetG * 9) / 4));
 
   const computedCalories =
-    calcMode === 'per_kg' && options?.carbsPerKg
+    calcMode === 'per_kg' && options?.carbsPerKg && !hasCustomKcal
       ? Math.round((proteinTargetG * 4 + fatTargetG * 9 + carbsTargetG * 4) / 10) * 10
       : dailyCalories;
 
@@ -149,6 +161,7 @@ export function calculateTargetsFromProfile(
   const waterTargetMl = Math.round((weightKg * 30) / 50) * 50;
 
   return {
+    customDailyCalories: hasCustomKcal ? dailyCalories : null,
     proteinPerKg,
     fatPerKg,
     carbsPerKg,
@@ -166,12 +179,12 @@ export const DEFAULT_PROFILE: UserProfile = {
   name: 'Юлия',
   age: 42,
   city: 'Екатеринбург',
-  heightCm: 170,
-  currentWeightKg: 63,
-  targetWeightKg: 59,
+  heightCm: 162,
+  currentWeightKg: 57,
+  targetWeightKg: 54,
   goalMode: 'gentle_loss',
   macroCalcMode: 'per_kg',
-  ...calculateTargetsFromProfile(170, 63, 42, 'gentle_loss', {
+  ...calculateTargetsFromProfile(162, 57, 42, 'gentle_loss', {
     macroCalcMode: 'per_kg',
     proteinPerKg: 1.35,
     fatPerKg: 0.9,
@@ -193,6 +206,27 @@ export function loadProfile(): UserProfile {
       return { ...DEFAULT_PROFILE, defaultTheme: loadTheme() };
     }
     const parsed = JSON.parse(raw) as Partial<UserProfile>;
+    // Мягкая миграция старых шаблонных значений (170 см / 63 кг) на реальные параметры Юлии (162 см / 57 кг)
+    if (parsed.heightCm === 170 && parsed.currentWeightKg === 63) {
+      parsed.heightCm = 162;
+      parsed.currentWeightKg = 57;
+      parsed.targetWeightKg = 54;
+      const recalculated = calculateTargetsFromProfile(
+        162,
+        57,
+        parsed.age || 42,
+        parsed.goalMode || 'gentle_loss',
+        {
+          macroCalcMode: parsed.macroCalcMode || 'per_kg',
+          proteinPerKg: parsed.proteinPerKg ?? 1.35,
+          fatPerKg: parsed.fatPerKg ?? 0.9,
+        }
+      );
+      Object.assign(parsed, recalculated);
+      const migrated = { ...DEFAULT_PROFILE, ...parsed };
+      saveProfile(migrated);
+      return migrated;
+    }
     return {
       ...DEFAULT_PROFILE,
       defaultTheme: parsed.defaultTheme || loadTheme(),
@@ -448,7 +482,7 @@ export function buildBackupPayload(
 export function parseBackupPayload(jsonText: string): AppBackupPayload {
   const parsed = JSON.parse(jsonText) as Partial<AppBackupPayload>;
   if (!parsed || typeof parsed !== 'object' || !parsed.profile || !parsed.logs) {
-    throw new Error('Файл не похож на резервную копию «Мидори».');
+    throw new Error('Файл не похож на резервную копию «Ю-Баланс».');
   }
   return {
     version: parsed.version || 1,

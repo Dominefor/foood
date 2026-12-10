@@ -73,7 +73,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   01
                 </span>
                 <span>
-                  Открой «Мидори» в браузере <strong>Safari</strong> на iPhone.
+                  Открой «Ю-Баланс» в браузере <strong>Safari</strong> на iPhone.
                 </span>
               </li>
               <li className="flex items-start gap-3 p-3 rounded-xl bg-white/80 dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800">

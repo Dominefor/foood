@@ -58,7 +58,7 @@ export function formatMealPlanAndShoppingForNotes(
   };
 
   const dates = Array.from(new Set(slots.map((s) => s.date))).sort();
-  const lines: string[] = ['План питания Мидори и покупки', ''];
+  const lines: string[] = ['План питания Ю-Баланс и покупки', ''];
 
   dates.forEach((date) => {
     lines.push(`— ${formatShortRuDate(date)} (${date}) —`);
@@ -111,7 +111,7 @@ export function formatDailySummaryForAppleNotes(
   };
 
   const lines: string[] = [
-    `Дневник Мидори — ${log.date}`,
+    `Дневник Ю-Баланс — ${log.date}`,
     `Итого за день: ${Math.round(totals.calories)} / ${profile.dailyCalories} ккал`,
     `Белки: ${Math.round(totals.protein)} г · Жиры: ${Math.round(totals.fat)} г (насыщ. ${totals.saturatedFat.toFixed(1)}/${profile.satFatLimitG} г)`,
     `Углеводы: ${Math.round(totals.carbs)} г · Клетчатка: ${totals.fiber.toFixed(1)}/${profile.fiberTargetG} г`,
@@ -144,6 +144,12 @@ export function formatDailySummaryForAppleNotes(
 
   if (log.eveningGratitude) {
     lines.push(`Вечерняя благодарность себе: ${log.eveningGratitude}`);
+  }
+  if (log.eveningKitchenClosed) {
+    lines.push('Кухня закрыта на ночь с теплом: да');
+  }
+  if (log.eveningTeaDone) {
+    lines.push('Тёплый вечерний напиток: выпит');
   }
 
   return lines.join('\n');

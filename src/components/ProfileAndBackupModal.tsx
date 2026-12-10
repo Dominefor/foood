@@ -60,7 +60,7 @@ const NUMERIC_BOUNDS: Record<
   proteinPerKg: { min: 0.6, max: 2.5, decimals: 1, recalc: true },
   fatPerKg: { min: 0.4, max: 1.8, decimals: 1, recalc: true },
   carbsPerKg: { min: 0.8, max: 5.5, decimals: 1, recalc: true },
-  dailyCalories: { min: 1100, max: 4000, decimals: 0, recalc: false },
+  dailyCalories: { min: 1000, max: 3500, decimals: 0, recalc: true },
   proteinTargetG: { min: 35, max: 240, decimals: 0, recalc: false },
   fatTargetG: { min: 25, max: 160, decimals: 0, recalc: false },
   carbsTargetG: { min: 50, max: 450, decimals: 0, recalc: false },
@@ -123,6 +123,11 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
       setNumTexts(nextTexts);
       return merged;
     }
+    const customKcal =
+      'customDailyCalories' in patch
+        ? patch.customDailyCalories
+        : merged.customDailyCalories;
+
     const recalculated = calculateTargetsFromProfile(
       merged.heightCm,
       merged.currentWeightKg,
@@ -133,6 +138,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
         proteinPerKg: merged.proteinPerKg,
         fatPerKg: merged.fatPerKg,
         carbsPerKg: merged.carbsPerKg,
+        customDailyCalories: customKcal,
       }
     );
     const updated =
@@ -160,7 +166,13 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
     const clean = roundWithDecimals(parsed, bounds.decimals);
 
     if (bounds.recalc) {
-      const merged = { ...draft, [field]: clean };
+      const isCalorieField = field === 'dailyCalories';
+      const customKcal = isCalorieField ? clean : draft.customDailyCalories;
+      const merged = {
+        ...draft,
+        [field]: clean,
+        customDailyCalories: customKcal,
+      };
       if (merged.macroCalcMode === 'per_kg') {
         const recalculated = calculateTargetsFromProfile(
           merged.heightCm,
@@ -172,6 +184,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
             proteinPerKg: merged.proteinPerKg,
             fatPerKg: merged.fatPerKg,
             carbsPerKg: merged.carbsPerKg,
+            customDailyCalories: customKcal,
           }
         );
         const updated = { ...merged, ...recalculated };
@@ -197,7 +210,13 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
       : draft[field];
 
     if (bounds.recalc && draft.macroCalcMode === 'per_kg') {
-      const merged = { ...draft, [field]: clamped };
+      const isCalorieField = field === 'dailyCalories';
+      const customKcal = isCalorieField ? clamped : draft.customDailyCalories;
+      const merged = {
+        ...draft,
+        [field]: clamped,
+        customDailyCalories: customKcal,
+      };
       const recalculated = calculateTargetsFromProfile(
         merged.heightCm,
         merged.currentWeightKg,
@@ -208,6 +227,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
           proteinPerKg: merged.proteinPerKg,
           fatPerKg: merged.fatPerKg,
           carbsPerKg: merged.carbsPerKg,
+          customDailyCalories: customKcal,
         }
       );
       const updated = { ...merged, ...recalculated };
@@ -282,9 +302,9 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
     }
     const perm = await Notification.requestPermission();
     if (perm === 'granted') {
-      setStatusMsg('Отлично! Будем деликатно напоминать о воде.');
+      setStatusMsg('Отлично! Буду деликатно напоминать о воде.');
     } else {
-      setStatusMsg('Хорошо, оставили только тёплые подсказки внутри приложения.');
+      setStatusMsg('Хорошо, оставила только тёплые подсказки внутри приложения.');
     }
   };
 
@@ -331,11 +351,19 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
 
         <div className="flex items-start justify-between gap-4 border-b border-stone-200 dark:border-stone-800 pb-4">
           <div>
-            <h3 className="font-display text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-              Профиль, ориентиры КБЖУ и копия
-            </h3>
+            <div className="flex items-center gap-2">
+              <h3 className="font-display text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                Профиль, КБЖУ и копия
+              </h3>
+              <span
+                title="裕 — душевный покой · 湯 — тепло"
+                className="inline-flex items-center px-1.5 py-0.5 rounded text-[11px] font-serif font-medium bg-[#9A7B4F]/10 dark:bg-[#D4B98C]/15 text-[#9A7B4F] dark:text-[#D4B98C] border border-[#9A7B4F]/25 dark:border-[#D4B98C]/30"
+              >
+                裕 · 湯
+              </span>
+            </div>
             <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
-              Всё хранится у тебя на телефоне · {draft.city}
+              Ю-Баланс · всё хранится только у тебя на телефоне · {draft.city}
             </p>
           </div>
           <button
@@ -360,7 +388,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
               className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/60 dark:hover:bg-stone-800 transition-colors"
             >
               <HelpCircle className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84]" />
-              <span>Гид по Мидори</span>
+              <span>Гид по Ю-Балансу</span>
             </button>
             <PWAInstallButton />
           </div>
@@ -515,6 +543,127 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                 >
                   Свои цифры
                 </button>
+              </div>
+            </div>
+
+            {/* Желаемая норма калорий на день */}
+            <div className="rounded-xl bg-white dark:bg-[#121412] border border-stone-200 dark:border-stone-800 p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                      Желаемая норма калорий на день
+                    </span>
+                    {draft.customDailyCalories ? (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#4B754A]/10 text-[#4B754A] dark:bg-[#85AD84]/15 dark:text-[#85AD84] font-medium">
+                        Своя норма
+                      </span>
+                    ) : (
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-400">
+                        По формуле
+                      </span>
+                    )}
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
+                    {draft.customDailyCalories
+                      ? `Твоя персональная цель: ${draft.dailyCalories} ккал (углеводы подстроились автоматически)`
+                      : `Рассчитано по формуле для 162 см и ${draft.currentWeightKg} кг`}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative w-32">
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={numTexts.dailyCalories}
+                      onChange={(e) => handleNumericChange('dailyCalories', e.target.value)}
+                      onBlur={() => handleNumericBlur('dailyCalories')}
+                      className="w-full min-h-[42px] rounded-xl bg-[#F7F4EE] dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 px-3 pr-11 text-sm font-mono-num font-semibold text-[#1E211E] dark:text-[#EFECE6] text-right"
+                    />
+                    <span className="absolute right-3 top-2.5 text-xs text-stone-400 pointer-events-none">
+                      ккал
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Пресеты быстрого выбора калорийности */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-100 dark:border-stone-800/80">
+                <span className="text-[11px] text-stone-400 mr-0.5">Быстро:</span>
+                {[
+                  { label: '1400 ккал · Мягко', kcal: 1400, isFormula: false },
+                  {
+                    label: `${
+                      calculateTargetsFromProfile(
+                        draft.heightCm,
+                        draft.currentWeightKg,
+                        draft.age,
+                        draft.goalMode,
+                        {
+                          macroCalcMode: 'per_kg',
+                          proteinPerKg: draft.proteinPerKg,
+                          fatPerKg: draft.fatPerKg,
+                          customDailyCalories: null,
+                        }
+                      ).dailyCalories
+                    } ккал · Формула`,
+                    kcal: calculateTargetsFromProfile(
+                      draft.heightCm,
+                      draft.currentWeightKg,
+                      draft.age,
+                      draft.goalMode,
+                      {
+                        macroCalcMode: 'per_kg',
+                        proteinPerKg: draft.proteinPerKg,
+                        fatPerKg: draft.fatPerKg,
+                        customDailyCalories: null,
+                      }
+                    ).dailyCalories,
+                    isFormula: true,
+                  },
+                  { label: '1500 ккал · Баланс', kcal: 1500, isFormula: false },
+                  { label: '1600 ккал · Сытно', kcal: 1600, isFormula: false },
+                ].map((item) => {
+                  const isCurrent = draft.dailyCalories === item.kcal;
+                  return (
+                    <button
+                      key={`${item.kcal}-${item.isFormula}`}
+                      type="button"
+                      onClick={() => {
+                        playBambooTapSound();
+                        if (item.isFormula) {
+                          applyRecalculate(draft, { customDailyCalories: null });
+                        } else {
+                          applyRecalculate(draft, {
+                            customDailyCalories: item.kcal,
+                            dailyCalories: item.kcal,
+                          });
+                        }
+                      }}
+                      className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-medium border transition-colors ${
+                        isCurrent
+                          ? 'border-[#4B754A] bg-[#4B754A]/10 text-[#4B754A] dark:border-[#85AD84] dark:bg-[#85AD84]/15 dark:text-[#85AD84]'
+                          : 'border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400 hover:border-stone-400'
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  );
+                })}
+
+                {draft.customDailyCalories && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playBambooTapSound();
+                      applyRecalculate(draft, { customDailyCalories: null });
+                    }}
+                    className="text-[11px] text-[#9A7B4F] dark:text-[#D4B98C] underline hover:opacity-80 ml-auto whitespace-nowrap"
+                  >
+                    Сбросить к формуле
+                  </button>
+                )}
               </div>
             </div>
 
@@ -816,7 +965,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
             ) : (
               <div className="rounded-xl border border-[#D4B98C]/60 bg-[#D4B98C]/12 p-3 space-y-2">
                 <p className="text-xs text-[#1E211E] dark:text-[#EFECE6]">
-                  Вернуть рост 170 см, вес 63 кг и средние ориентиры ({DEFAULT_PROFILE.dailyCalories} ккал, {DEFAULT_PROFILE.waterTargetMl} мл воды)? Дневник и рецепты не пропадут.
+                  Вернуть рост 162 см, вес 57 кг и базовые ориентиры ({DEFAULT_PROFILE.dailyCalories} ккал, {DEFAULT_PROFILE.waterTargetMl} мл воды)? Дневник и рецепты не пропадут.
                 </p>
                 <div className="flex items-center gap-2">
                   <button
@@ -920,7 +1069,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h4 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                Обновление «Мидори»
+                Обновление «Ю-Баланс»
               </h4>
               <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
                 Обновления подтягиваются без удаления ярлыка с экрана «Домой» — все твои записи останутся на месте.
@@ -954,7 +1103,7 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
                   } else if (result === 'offline') {
                     setUpdateMsg('Сейчас нет интернета — проверь, когда появится сеть.');
                   } else if (result === 'up-to-date') {
-                    setUpdateMsg('У тебя уже самая свежая версия «Мидори».');
+                    setUpdateMsg('У тебя уже самая свежая версия «Ю-Баланс».');
                   } else {
                     setUpdateMsg('Автообновление активно — просто обнови страницу при появлении сети.');
                   }

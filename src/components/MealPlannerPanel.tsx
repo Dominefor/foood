@@ -631,9 +631,9 @@ export const MealPlannerPanel: React.FC<MealPlannerPanelProps> = ({
                     checked: shoppingChecked.includes(i.key),
                   }));
                   onExportToNotes(
-                    'Меню Мидори и покупки',
+                    'Меню Ю-Баланс и покупки',
                     formatMealPlanAndShoppingForNotes(mealPlan, recipesById, exportItems),
-                    `midori-plan-${selectedDate}.txt`
+                    `yu-balance-plan-${selectedDate}.txt`
                   );
                 }}
                 className="min-h-[42px] px-3 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] inline-flex items-center gap-1.5 hover:bg-stone-100 dark:hover:bg-stone-800 shrink-0"

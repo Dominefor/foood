@@ -82,6 +82,9 @@ interface TodayViewProps {
   onUpdateEveningRitual: (patch: {
     eveningGratitude?: string;
     eveningKitchenClosed?: boolean;
+    eveningPromptKey?: string;
+    eveningTeaDone?: boolean;
+    eveningDigitalRestDone?: boolean;
   }) => void;
   onLogPlannedSlot: (slot: PlannedMealSlot, recipe: Recipe) => void;
   onInspectNutrient: (id: NutrientId, current?: number, target?: number) => void;
@@ -556,7 +559,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     className="min-h-[34px] px-2.5 rounded-lg border border-stone-200 dark:border-stone-700 text-[11px] font-medium text-stone-600 dark:text-stone-300 inline-flex items-center gap-1 hover:bg-stone-100 dark:hover:bg-stone-800"
                   >
                     <HelpCircle className="w-3.5 h-3.5 text-[#4B754A] dark:text-[#85AD84]" />
-                    <span>Гид по Мидори</span>
+                    <span>Гид по Ю-Балансу</span>
                   </button>
                   <button
                     type="button"
@@ -757,7 +760,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 <span>Режим бережного дня для директора · без стресса</span>
               </div>
               <h2 className="mt-1 font-display text-2xl font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                Если устала — поедим за 5 минут и выдохнем
+                Если устала — еда за 5 минут и спокойный выдох
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-stone-700 dark:text-stone-300 leading-relaxed max-w-2xl">
                 Сейчас важнее всего поддержать нервную систему. Ниже — 3 готовых приёма пищи вообще без плиты и две короткие кнопки восстановления.
@@ -937,9 +940,9 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 type="button"
                 onClick={() =>
                   onExportToNotes(
-                    `Дневник Мидори (${selectedDate})`,
+                    `Дневник Ю-Баланс (${selectedDate})`,
                     formatDailySummaryForAppleNotes(log, profile),
-                    `midori-${selectedDate}.txt`
+                    `yu-balance-${selectedDate}.txt`
                   )
                 }
                 className="min-h-[44px] px-3.5 py-2 rounded-xl border border-stone-300 dark:border-stone-700 inline-flex items-center gap-2 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800 transition-colors whitespace-nowrap"
@@ -1464,7 +1467,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
         {/* 4. Вечерний ритуал выдоха и благодарности */}
         <CollapsibleSection
           title="Вечерний ритуал выдоха и благодарности"
-          summary={`${log.eveningKitchenClosed ? 'Кухня закрыта с теплом' : 'Благодарность себе · закрыть кухню · 2 мин дыхания'}${log.eveningGratitude ? ' · запись есть' : ''}`}
+          summary={`${
+            log.eveningKitchenClosed
+              ? 'Кухня закрыта с теплом'
+              : 'Уютный вопрос · чай · закрыть кухню · дыхание'
+          }${log.eveningGratitude ? ' · запись есть' : ''}${
+            log.eveningTeaDone ? ' · чай' : ''
+          }`}
           isOpen={sectionsOpen.evening}
           onToggle={() => toggleSection('evening')}
           highlight={new Date().getHours() >= 19 || log.eveningKitchenClosed ? 'warm' : 'default'}
@@ -1772,7 +1781,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 {cafeFastMode ? (
                   <form onSubmit={handleLogCafeFast} className="space-y-3 rounded-xl bg-white dark:bg-[#121412] border border-stone-200 dark:border-stone-800 p-4">
                     <p className="text-xs text-stone-500 dark:text-stone-400">
-                      Просто напиши, что было в кафе, и примерные ккал — белки, жиры и углеводы мы прикинем автоматически:
+                      Просто напиши, что было в кафе, и примерные ккал — белки, жиры и углеводы я прикину автоматически:
                     </p>
                     <input
                       type="text"

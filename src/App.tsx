@@ -181,7 +181,7 @@ export default function App() {
           Notification.permission === 'granted'
         ) {
           try {
-            new Notification('Мидори · глоток воды', {
+            new Notification('Ю-Баланс · глоток воды', {
               body: 'Юля, время выпить немного тёплой воды для лёгкости и обмена веществ.',
             });
           } catch {
@@ -300,6 +300,9 @@ export default function App() {
   const handleUpdateEveningRitual = (patch: {
     eveningGratitude?: string;
     eveningKitchenClosed?: boolean;
+    eveningPromptKey?: string;
+    eveningTeaDone?: boolean;
+    eveningDigitalRestDone?: boolean;
   }) => {
     updateCurrentLog((prev) => ({
       ...prev,
@@ -548,9 +551,17 @@ export default function App() {
           <button
             type="button"
             onClick={() => setActiveTab('today')}
-            className="font-display text-2xl font-semibold tracking-tight text-[#1E211E] dark:text-[#EFECE6] whitespace-nowrap shrink-0"
+            className="flex items-center gap-2 group text-left shrink-0"
           >
-            Мидори
+            <span className="font-display text-2xl font-semibold tracking-tight text-[#1E211E] dark:text-[#EFECE6] whitespace-nowrap">
+              Ю-Баланс
+            </span>
+            <span
+              title="裕 — душевный покой и изобилие · 湯 — согревающее тепло · 夢 — мечта"
+              className="inline-flex items-center px-1.5 py-0.5 rounded-md text-[11px] font-serif font-medium bg-[#9A7B4F]/10 dark:bg-[#D4B98C]/15 text-[#9A7B4F] dark:text-[#D4B98C] border border-[#9A7B4F]/25 dark:border-[#D4B98C]/30 tracking-wider"
+            >
+              裕 · 湯
+            </span>
           </button>
 
           <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
@@ -609,7 +620,7 @@ export default function App() {
               <RefreshCw className="w-5 h-5 text-[#4B754A] dark:text-[#85AD84] shrink-0 mt-0.5" />
               <div>
                 <p className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                  Вышло обновление «Мидори»
+                  Вышло обновление «Ю-Баланс»
                 </p>
                 <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
                   Нажми «Обновить», чтобы загрузить свежую версию. Дневник, рецепты и настройки сохранятся.
@@ -687,7 +698,7 @@ export default function App() {
               <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                    Поставь «Мидори» на экран «Домой» iPhone
+                    Поставь «Ю-Баланс» на экран «Домой» iPhone
                   </h2>
                   <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
                     Чтобы открывать свой дневник, рецепты и список покупок с иконки как обычное приложение — и без интернета.
