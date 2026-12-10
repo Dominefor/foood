@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BookOpen,
@@ -6,7 +6,9 @@ import {
   Compass,
   RefreshCw,
   SlidersHorizontal,
+  Sparkles,
   UtensilsCrossed,
+  X,
 } from 'lucide-react';
 import { AppTourModal } from './components/AppTourModal';
 import { GentleBreathingModal } from './components/GentleBreathingModal';
@@ -36,6 +38,7 @@ import type {
 import { downloadTextFile } from './utils/notesExport';
 import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
 import { playBambooTapSound, setGlobalSoundEnabled } from './utils/sounds';
+import { WORKOUT_TOASTS, pickRandomFrom } from './data/warmMessages';
 import {
   buildBackupPayload,
   getEmptyLog,
@@ -116,8 +119,26 @@ export default function App() {
   const [backupReminderTick, setBackupReminderTick] = useState(0);
   const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
   const [pwaBannerDismissed, setPwaBannerDismissed] = useState(false);
+  const [warmToast, setWarmToast] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const { isInstalled } = usePWAInstall();
+
+  const showWarmToast = useCallback((msg: string) => {
+    setWarmToast(msg);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setWarmToast(null);
+    }, 3800);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     return subscribePwaUpdate((available) => {
@@ -399,12 +420,16 @@ export default function App() {
   };
 
   const handleCompleteWorkout = (workoutId: string) => {
+    const alreadyDone = currentLog.completedWorkouts.includes(workoutId);
     updateCurrentLog((prev) => ({
       ...prev,
       completedWorkouts: prev.completedWorkouts.includes(workoutId)
         ? prev.completedWorkouts
         : [...prev.completedWorkouts, workoutId],
     }));
+    if (!alreadyDone) {
+      showWarmToast(pickRandomFrom(WORKOUT_TOASTS));
+    }
   };
 
   const handleToggleExercise = (exerciseId: string) => {
@@ -586,16 +611,17 @@ export default function App() {
               showBackupReminder={showBackupReminder}
               onBackupNow={handleExportBackup}
               onSnoozeBackup={handleSnoozeBackup}
+              onShowWarmToast={showWarmToast}
             />
 
             {!isInstalled && (
               <section className="rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#1B1F1C] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h2 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
-                    Добавить «Мидори» на экран «Домой» iPhone
+                    Поставь «Мидори» на экран «Домой» iPhone
                   </h2>
                   <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
-                    Чтобы открывать дневник, рецепты и список покупок с иконки как обычное приложение — даже без интернета.
+                    Чтобы открывать свой дневник, рецепты и список покупок с иконки как обычное приложение — и без интернета.
                   </p>
                 </div>
                 <PWAInstallButton />
@@ -731,6 +757,29 @@ export default function App() {
       />
 
       <OfflineIndicator />
+
+      {warmToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md rounded-2xl border border-[#4B754A]/45 dark:border-[#85AD84]/50 bg-[#F7F4EE]/95 dark:bg-[#1E241F]/95 backdrop-blur-md px-4 py-3 shadow-xl flex items-center justify-between gap-3"
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Sparkles className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84] shrink-0" />
+            <span className="text-xs sm:text-sm font-medium text-[#1E211E] dark:text-[#EFECE6] leading-snug">
+              {warmToast}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setWarmToast(null)}
+            aria-label="Скрыть сообщение"
+            className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

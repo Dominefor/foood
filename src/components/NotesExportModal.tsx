@@ -24,9 +24,9 @@ export const NotesExportModal: React.FC<NotesExportModalProps> = ({
   const handleShareNotes = async () => {
     const result = await shareToAppleNotes(title, content);
     if (result === 'shared') {
-      setFeedback('Открыто меню «Поделиться» — выберите «Заметки».');
+      setFeedback('Открыто меню «Поделиться» — выбери «Заметки».');
     } else if (result === 'copied') {
-      setFeedback('Текст скопирован — вставьте его в приложение «Заметки» на iPhone.');
+      setFeedback('Текст скопирован — вставь его в приложение «Заметки» на iPhone.');
     }
   };
 

@@ -3,7 +3,6 @@ import {
   Briefcase,
   CalendarDays,
   Check,
-  ChefHat,
   Heart,
   Pause,
   Play,
@@ -19,6 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import { PANTRY_OPTIONS } from '../data/recipes';
+import { RECIPE_LOGGED_TOASTS, pickRandomFrom } from '../data/warmMessages';
 import type {
   FoodEntry,
   MealType,
@@ -31,11 +31,11 @@ import type {
   UserProfile,
 } from '../types';
 import { formatRecipeForAppleNotes } from '../utils/notesExport';
-import { assetUrl } from '../utils/assets';
 import { getPortionsLabelRu, scaleHouseholdMeasure } from '../utils/recipeMeasures';
 import { playBambooTapSound, playZenBellSound } from '../utils/sounds';
 import { addDaysToKey } from '../utils/storage';
 import { MealPlannerPanel } from './MealPlannerPanel';
+import { RecipeCoverVisual } from './RecipeCoverVisual';
 
 interface RecipesViewProps {
   recipes: Recipe[];
@@ -74,13 +74,6 @@ const DIFFICULTY_LABELS: Record<RecipeDifficulty, string> = {
   simple: 'Простой',
   medium: 'Средний',
   complex: 'Особый',
-};
-
-const CUISINE_DEFAULT_IMAGES: Record<RecipeCuisine, string> = {
-  japanese: '/src/assets/images/recipe_japanese_salmon_1796900681827.jpg',
-  chinese: '/src/assets/images/recipe_chinese_tofu_1796900682265.jpg',
-  russian: '/src/assets/images/cuisine_russian_cozy_1796903062845.jpg',
-  european: '/src/assets/images/cuisine_european_salmon_1796903061257.jpg',
 };
 
 function formatTimerClock(sec: number): string {
@@ -132,7 +125,6 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [logMealType, setLogMealType] = useState<MealType>('lunch');
   const [loggedToast, setLoggedToast] = useState<string | null>(null);
-  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
 
   // Поля формы своего рецепта
   const [newTitle, setNewTitle] = useState('');
@@ -275,7 +267,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
         validIngredients.length > 0
           ? validIngredients
           : [{ name: 'Основные продукты по вкусу', grams: 200, householdMeasure: '1 порция' }],
-      steps: steps.length > 0 ? steps : ['Приготовьте привычным бережным способом.'],
+      steps: steps.length > 0 ? steps : ['Приготовь привычным бережным способом.'],
       chefTip: 'Сохранено в твою личную кулинарную книгу.',
       isCustom: true,
     };
@@ -308,7 +300,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
       cholesterolMg: recipe.perServing.cholesterolMg || 40,
       sourceType: 'recipe',
     });
-    setLoggedToast('Записано в дневник! На остаток дня подберём что-то другое по вкусу.');
+    setLoggedToast(pickRandomFrom(RECIPE_LOGGED_TOASTS));
     window.setTimeout(() => setLoggedToast(null), 3500);
   };
 
@@ -579,8 +571,6 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {recipeMatches.map(({ recipe, matchedCount, totalKey, missing }) => {
                 const isFav = favoriteIds.includes(recipe.id);
-                const imgSrc = recipe.image || CUISINE_DEFAULT_IMAGES[recipe.cuisine];
-                const hasImage = Boolean(imgSrc) && !brokenImages[recipe.id];
                 const eatenToday = loggedTodayRecipeIds.includes(recipe.id);
                 return (
                   <article
@@ -592,30 +582,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                       onClick={() => openRecipeModal(recipe)}
                       className="text-left flex-1 flex flex-col"
                     >
-                      {hasImage ? (
-                        <div className="aspect-[4/3] w-full bg-stone-900 overflow-hidden relative">
-                          <img
-                            src={assetUrl(imgSrc)}
-                            alt={recipe.title}
-                            loading="lazy"
-                            referrerPolicy="no-referrer"
-                            onError={() =>
-                              setBrokenImages((prev) => ({ ...prev, [recipe.id]: true }))
-                            }
-                            className="w-full h-full object-cover hover:scale-[1.02] transition-transform duration-300"
-                          />
-                        </div>
-                      ) : (
-                        <div className="aspect-[4/3] w-full bg-gradient-to-br from-[#EFECE6] to-[#E3DDD1] dark:from-[#161916] dark:to-[#1F251F] p-6 flex flex-col justify-between border-b border-stone-200/70 dark:border-stone-800">
-                          <div className="flex items-center justify-between text-xs text-stone-500 dark:text-[#D4B98C]">
-                            <span>{CUISINE_LABELS[recipe.cuisine]}</span>
-                            <ChefHat className="w-5 h-5 opacity-70" />
-                          </div>
-                          <p className="font-display text-2xl leading-snug text-[#1E211E] dark:text-[#EFECE6]">
-                            {recipe.title}
-                          </p>
-                        </div>
-                      )}
+                      <RecipeCoverVisual recipe={recipe} />
 
                       <div className="p-5 flex-1 flex flex-col justify-between">
                         <div>
@@ -1234,7 +1201,7 @@ export const RecipesView: React.FC<RecipesViewProps> = ({
                 </span>
                 <textarea
                   rows={3}
-                  placeholder="Нарежьте овощи...&#10;Тушите под крышкой 10 минут..."
+                  placeholder="Нарежь овощи...&#10;Туши под крышкой 10 минут..."
                   value={newStepsText}
                   onChange={(e) => setNewStepsText(e.target.value)}
                   className="mt-1 w-full rounded-xl bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 p-3 text-xs text-[#1E211E] dark:text-[#EFECE6]"

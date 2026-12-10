@@ -307,10 +307,10 @@ export const ProductsView: React.FC<ProductsViewProps> = ({
               </button>
             </div>
 
-            {/* Интерактивные элементы (нажмите на любой, чтобы открыть памятку) */}
+            {/* Интерактивные элементы (нажми на любой, чтобы открыть памятку) */}
             <div className="mt-4">
               <p className="text-xs text-stone-500 dark:text-stone-400 mb-2">
-                Нажмите на любой нутриент на 100 г, чтобы прочитать риски и сочетания:
+                Нажми на любой нутриент на 100 г, чтобы прочитать риски и сочетания:
               </p>
               <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
                 {[

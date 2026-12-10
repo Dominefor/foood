@@ -10,6 +10,7 @@ import {
   Droplets,
   Feather,
   HardDriveDownload,
+  Heart,
   HeartHandshake,
   HelpCircle,
   Info,
@@ -17,7 +18,9 @@ import {
   RefreshCw,
   Search,
   Share2,
+  Smile,
   Sparkles,
+  Sun,
   Trash2,
   Utensils,
   Wind,
@@ -26,6 +29,16 @@ import {
 import { CAFE_PRESETS, SMART_SNACK_OPTIONS, type CafeDishPreset } from '../data/cafeAndSnacks';
 import { NUTRIENT_GUIDES } from '../data/nutrients';
 import { WELLNESS_TIPS } from '../data/tips';
+import {
+  CAFE_TOASTS,
+  DAILY_CHEER_MESSAGES,
+  SMILE_REPLIES,
+  SNACK_TOASTS,
+  TEA_TOASTS,
+  WATER_TOASTS,
+  getContextualNudge,
+  pickRandomFrom,
+} from '../data/warmMessages';
 import type {
   DailyLog,
   FoodEntry,
@@ -67,6 +80,7 @@ interface TodayViewProps {
   showBackupReminder: boolean;
   onBackupNow: () => void;
   onSnoozeBackup: () => void;
+  onShowWarmToast: (msg: string) => void;
 }
 
 const MEAL_LABELS: Record<MealType, string> = {
@@ -175,6 +189,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   showBackupReminder,
   onBackupNow,
   onSnoozeBackup,
+  onShowWarmToast,
 }) => {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickTab, setQuickTab] = useState<'cafe' | 'manual'>('cafe');
@@ -185,12 +200,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [cafeFastMeal, setCafeFastMeal] = useState<MealType>('lunch');
   const [cafeFastKcal, setCafeFastKcal] = useState(420);
 
-  const [snackMood, setSnackMood] = useState<'crunchy' | 'protein' | 'warm_sweet'>('crunchy');
+  const [snackMood, setSnackMood] = useState<'crunchy' | 'protein' | 'warm_sweet' | 'savory'>('crunchy');
   const [showSnackHelper, setShowSnackHelper] = useState(false);
 
   const [heroImgError, setHeroImgError] = useState(false);
   const [cafeImgError, setCafeImgError] = useState(false);
-  const [supportToast, setSupportToast] = useState<string | null>(null);
+  const [cheerIndex, setCheerIndex] = useState(0);
+  const [smiledToday, setSmiledToday] = useState(false);
+  const [nudgeDismissed, setNudgeDismissed] = useState(false);
   const [tipIndex, setTipIndex] = useState<number>(() =>
     Math.floor(Math.random() * WELLNESS_TIPS.length)
   );
@@ -208,8 +225,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
   });
 
   const showWarmToast = (msg: string) => {
-    setSupportToast(msg);
-    window.setTimeout(() => setSupportToast(null), 3200);
+    onShowWarmToast(msg);
+  };
+
+  const handleNextCheer = () => {
+    playBambooTapSound();
+    if (DAILY_CHEER_MESSAGES.length <= 1) return;
+    setCheerIndex((prev) => (prev + 1) % DAILY_CHEER_MESSAGES.length);
   };
 
   const handleNextRandomTip = () => {
@@ -223,6 +245,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   };
 
   const currentTip = WELLNESS_TIPS[tipIndex] || WELLNESS_TIPS[0];
+  const currentCheer = DAILY_CHEER_MESSAGES[cheerIndex] || DAILY_CHEER_MESSAGES[0];
 
   const dateStrip = useMemo(() => {
     const days: { key: string; weekday: string; dayNum: string; isToday: boolean }[] = [];
@@ -427,7 +450,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       sourceType: 'cafe',
     });
     setShowQuickAdd(false);
-    showWarmToast(`«${preset.name}» записано в дневник! Совет: ${preset.tip}`);
+    showWarmToast(`${pickRandomFrom(CAFE_TOASTS)} (${preset.tip})`);
   };
 
   const handleLogCafeFast = (e: React.FormEvent) => {
@@ -454,8 +477,35 @@ export const TodayView: React.FC<TodayViewProps> = ({
     setCafeFastName('');
     setCafeFastMode(false);
     setShowQuickAdd(false);
-    showWarmToast('Записано за 5 секунд без лишних цифр — просто и честно!');
+    showWarmToast('Записано за 5 секунд без лишних цифр — просто, честно и вкусно!');
   };
+
+  const handleWaterClick = (amountMl: number, isTea = false) => {
+    playWaterDropSound();
+    const nextWater = log.waterMl + amountMl;
+    const half = profile.waterTargetMl * 0.5;
+    onAddWater(amountMl);
+
+    if (log.waterMl < profile.waterTargetMl && nextWater >= profile.waterTargetMl) {
+      showWarmToast('Ура! Дневная норма воды выполнена на 100% — ты просто космос!');
+    } else if (log.waterMl < half && nextWater >= half) {
+      showWarmToast('Половина нормы воды уже есть — организм говорит: «Юля, так держать!»');
+    } else {
+      showWarmToast(pickRandomFrom(isTea ? TEA_TOASTS : WATER_TOASTS));
+    }
+  };
+
+  const contextualNudge = useMemo(
+    () =>
+      getContextualNudge({
+        hour: new Date().getHours(),
+        waterMl: log.waterMl,
+        waterTargetMl: profile.waterTargetMl,
+        completedWorkoutsCount: log.completedWorkouts.length,
+        gentleDayMode: isGentle,
+      }),
+    [log.waterMl, profile.waterTargetMl, log.completedWorkouts.length, isGentle]
+  );
 
   return (
     <div className="space-y-6">
@@ -576,12 +626,97 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
       </section>
 
-      {/* Тёплое уведомление о действии */}
-      {supportToast && (
-        <div className="rounded-2xl border border-[#4B754A]/40 dark:border-[#85AD84]/40 bg-[#4B754A]/10 dark:bg-[#85AD84]/15 px-4 py-3 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[#4B754A] dark:text-[#85AD84] shrink-0" />
-          <span>{supportToast}</span>
+      {/* Тёплая карточка поддержки и улыбки */}
+      <section className="rounded-2xl border border-[#D4B98C]/45 bg-gradient-to-br from-[#FBF8F2] to-[#F3ECE0] dark:from-[#1B1F1C] dark:to-[#21251F] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-[#D4B98C]/25 dark:bg-[#D4B98C]/15 flex items-center justify-center shrink-0">
+            <Sun className="w-5 h-5 text-[#9A7B4F] dark:text-[#D4B98C]" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold text-[#9A7B4F] dark:text-[#D4B98C]">
+              {currentCheer.tag}
+            </p>
+            <p className="mt-0.5 text-sm text-[#1E211E] dark:text-[#EFECE6] leading-relaxed">
+              {currentCheer.text}
+            </p>
+          </div>
         </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => {
+              playWaterDropSound();
+              setSmiledToday(true);
+              showWarmToast(pickRandomFrom(SMILE_REPLIES));
+            }}
+            className={`min-h-[42px] px-3.5 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              smiledToday
+                ? 'bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412]'
+                : 'bg-white dark:bg-[#121412] border border-stone-300 dark:border-stone-700 text-[#1E211E] dark:text-[#EFECE6] hover:border-[#4B754A]'
+            }`}
+          >
+            {smiledToday ? (
+              <Heart className="w-3.5 h-3.5 fill-current" />
+            ) : (
+              <Smile className="w-3.5 h-3.5 text-[#4B754A] dark:text-[#85AD84]" />
+            )}
+            <span>{smiledToday ? 'Улыбнулась!' : 'Улыбнуться'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleNextCheer}
+            className="min-h-[42px] px-3.5 rounded-xl border border-stone-300 dark:border-stone-700 bg-white/80 dark:bg-[#121412]/80 text-xs font-medium text-stone-700 dark:text-stone-300 inline-flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#121412] whitespace-nowrap"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#9A7B4F] dark:text-[#D4B98C]" />
+            <span>Ещё тёплых слов</span>
+          </button>
+        </div>
+      </section>
+
+      {/* Мягкая контекстная напоминалочка (можно закрыть) */}
+      {!nudgeDismissed && (
+        <section className="rounded-2xl border border-[#4B754A]/30 dark:border-[#85AD84]/35 bg-[#4B754A]/8 dark:bg-[#85AD84]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <HeartHandshake className="w-5 h-5 text-[#4B754A] dark:text-[#85AD84] shrink-0 mt-0.5" />
+            <div>
+              <p className="text-xs sm:text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                {contextualNudge.title}
+              </p>
+              <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-300 leading-relaxed">
+                {contextualNudge.text}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (contextualNudge.kind === 'water') {
+                  handleWaterClick(250, false);
+                } else if (contextualNudge.kind === 'evening') {
+                  playBambooTapSound();
+                  onOpenBreathing();
+                } else {
+                  playWaterDropSound();
+                  showWarmToast(pickRandomFrom(SMILE_REPLIES));
+                }
+                setNudgeDismissed(true);
+              }}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+            >
+              {contextualNudge.ctaLabel}
+            </button>
+            <button
+              type="button"
+              onClick={() => setNudgeDismissed(true)}
+              aria-label="Скрыть напоминание"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-stone-500 hover:bg-stone-200/60 dark:hover:bg-stone-800"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </section>
       )}
 
       {/* Панель Режима бережного дня (при усталости и загруженности на работе) */}
@@ -764,6 +899,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   { id: 'crunchy' as const, label: 'Похрустеть (≤115 ккал)' },
                   { id: 'protein' as const, label: 'Сытный белок' },
                   { id: 'warm_sweet' as const, label: 'Тёплое и к чаю' },
+                  { id: 'savory' as const, label: 'Яркое и пикантное' },
                 ].map((tab) => (
                   <button
                     key={tab.id}
@@ -821,7 +957,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                         cholesterolMg: 10,
                         sourceType: 'snack',
                       });
-                      showWarmToast(`Перекус «${sn.name}» добавлен! Спокойно и без лишнего.`);
+                      showWarmToast(pickRandomFrom(SNACK_TOASTS));
                     }}
                     className="w-full min-h-[38px] px-3 rounded-lg bg-white dark:bg-[#1B1F1C] border border-stone-300 dark:border-stone-700 text-xs font-semibold text-[#1E211E] dark:text-[#EFECE6] hover:border-[#4B754A] dark:hover:border-[#85AD84]"
                   >
@@ -877,18 +1013,16 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                playWaterDropSound();
-                onAddWater(250);
-                onDismissWaterReminder();
-                showWarmToast('Стакан воды засчитан — организм говорит спасибо!');
-              }}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold whitespace-nowrap"
-            >
-              Выпила +250 мл
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleWaterClick(250, false);
+                  onDismissWaterReminder();
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold whitespace-nowrap"
+              >
+                Выпила +250 мл
+              </button>
             <button
               type="button"
               onClick={onDismissWaterReminder}
@@ -1049,22 +1183,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <div className="mt-4 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  playWaterDropSound();
-                  onAddWater(250);
-                  showWarmToast('Глоток заботы засчитан (+250 мл)!');
-                }}
+                onClick={() => handleWaterClick(250, false)}
                 className="min-h-[44px] px-3 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold hover:opacity-90 transition-opacity"
               >
                 + 250 мл (стакан)
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  playWaterDropSound();
-                  onAddWater(150);
-                  showWarmToast('Тёплый чай (+150 мл) добавлен!');
-                }}
+                onClick={() => handleWaterClick(150, true)}
                 className="min-h-[44px] px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-100 dark:hover:bg-stone-800"
               >
                 + 150 мл (чай)

@@ -54,7 +54,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   Добавить на экран iPhone
                 </h3>
                 <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-                  Приложение будет открываться как отдельная программа и работать без интернета.
+                  Приложение будет открываться как отдельная программа на твоём телефоне и работать даже без интернета.
                 </p>
               </div>
               <button
@@ -73,7 +73,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   01
                 </span>
                 <span>
-                  Откройте «Мидори» в браузере <strong>Safari</strong> на iPhone.
+                  Открой «Мидори» в браузере <strong>Safari</strong> на iPhone.
                 </span>
               </li>
               <li className="flex items-start gap-3 p-3 rounded-xl bg-white/80 dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800">
@@ -81,7 +81,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   02
                 </span>
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  Нажмите кнопку <strong>Поделиться</strong> <Share className="w-4 h-4 inline text-[#4B754A] dark:text-[#85AD84]" /> на нижней панели Safari.
+                  Нажми кнопку <strong>Поделиться</strong> <Share className="w-4 h-4 inline text-[#4B754A] dark:text-[#85AD84]" /> на нижней панели Safari.
                 </span>
               </li>
               <li className="flex items-start gap-3 p-3 rounded-xl bg-white/80 dark:bg-[#121412] border border-stone-200/80 dark:border-stone-800">
@@ -89,7 +89,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
                   03
                 </span>
                 <span>
-                  Пролистайте вниз и выберите <strong>«На экран „Домой“»</strong> → «Добавить».
+                  Пролистай вниз и выбери <strong>«На экран „Домой“»</strong> → «Добавить».
                 </span>
               </li>
             </ol>
