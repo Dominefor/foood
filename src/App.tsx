@@ -4,6 +4,7 @@ import {
   BookOpen,
   CalendarDays,
   Compass,
+  RefreshCw,
   SlidersHorizontal,
   UtensilsCrossed,
 } from 'lucide-react';
@@ -33,7 +34,8 @@ import type {
   UserProfile,
 } from './types';
 import { downloadTextFile } from './utils/notesExport';
-import { setGlobalSoundEnabled } from './utils/sounds';
+import { applyPwaUpdate, subscribePwaUpdate } from './utils/pwaUpdate';
+import { playBambooTapSound, setGlobalSoundEnabled } from './utils/sounds';
 import {
   buildBackupPayload,
   getEmptyLog,
@@ -112,8 +114,19 @@ export default function App() {
   const [lastWaterTick, setLastWaterTick] = useState<number>(() => Date.now());
   const [waterReminderDue, setWaterReminderDue] = useState(false);
   const [backupReminderTick, setBackupReminderTick] = useState(0);
+  const [pwaUpdateReady, setPwaUpdateReady] = useState(false);
+  const [pwaBannerDismissed, setPwaBannerDismissed] = useState(false);
 
   const { isInstalled } = usePWAInstall();
+
+  useEffect(() => {
+    return subscribePwaUpdate((available) => {
+      setPwaUpdateReady(available);
+      if (available) {
+        setPwaBannerDismissed(false);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     saveTheme(theme);
@@ -499,6 +512,41 @@ export default function App() {
 
       {/* Основной контент */}
       <main className="max-w-6xl mx-auto px-4 sm:px-6 pt-6 pb-24 md:pb-12">
+        {pwaUpdateReady && !pwaBannerDismissed && (
+          <div className="mb-5 rounded-2xl border border-[#4B754A]/35 dark:border-[#85AD84]/40 bg-[#4B754A]/8 dark:bg-[#85AD84]/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <RefreshCw className="w-5 h-5 text-[#4B754A] dark:text-[#85AD84] shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                  Вышло обновление «Мидори»
+                </p>
+                <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
+                  Нажми «Обновить», чтобы загрузить свежую версию. Дневник, рецепты и настройки сохранятся.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  playBambooTapSound();
+                  applyPwaUpdate();
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold hover:opacity-90 transition-opacity whitespace-nowrap"
+              >
+                Обновить
+              </button>
+              <button
+                type="button"
+                onClick={() => setPwaBannerDismissed(true)}
+                className="min-h-[44px] px-3 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-200/50 dark:hover:bg-stone-800 whitespace-nowrap"
+              >
+                Позже
+              </button>
+            </div>
+          </div>
+        )}
+
         {activeTab === 'today' && (
           <div className="space-y-6">
             <TodayView

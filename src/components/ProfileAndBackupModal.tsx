@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, Download, HelpCircle, Moon, RotateCcw, Sun, Upload, Volume2, VolumeX, X } from 'lucide-react';
+import { Bell, Download, HelpCircle, Moon, RefreshCw, RotateCcw, Sun, Upload, Volume2, VolumeX, X } from 'lucide-react';
 import type { GoalMode, MacroCalcMode, ThemeMode, UserProfile } from '../types';
+import { applyPwaUpdate, checkForPwaUpdate, isPwaUpdateAvailable } from '../utils/pwaUpdate';
 import { playBambooTapSound, playWaterDropSound, setGlobalSoundEnabled } from '../utils/sounds';
 import { calculateTargetsFromProfile, DEFAULT_PROFILE } from '../utils/storage';
 import { PWAInstallButton } from './PWAControls';
@@ -31,6 +32,9 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
   const [draft, setDraft] = useState<UserProfile>(profile);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateMsg, setUpdateMsg] = useState<string | null>(null);
+  const [updateReady, setUpdateReady] = useState<boolean>(() => isPwaUpdateAvailable());
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -38,6 +42,8 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
       setDraft(profile);
       setStatusMsg(null);
       setConfirmReset(false);
+      setUpdateMsg(null);
+      setUpdateReady(isPwaUpdateAvailable());
     }
   }, [isOpen, profile]);
 
@@ -713,6 +719,64 @@ export const ProfileAndBackupModal: React.FC<ProfileAndBackupModalProps> = ({
               className="hidden"
             />
           </div>
+        </div>
+
+        {/* Обновление версии приложения */}
+        <div className="mt-6 pt-5 border-t border-stone-200 dark:border-stone-800">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h4 className="text-sm font-semibold text-[#1E211E] dark:text-[#EFECE6]">
+                Обновление «Мидори»
+              </h4>
+              <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
+                Обновления подтягиваются без удаления ярлыка с экрана «Домой» — все твои записи останутся на месте.
+              </p>
+            </div>
+            {updateReady ? (
+              <button
+                type="button"
+                onClick={() => {
+                  playBambooTapSound();
+                  applyPwaUpdate();
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#4B754A] text-white dark:bg-[#85AD84] dark:text-[#121412] text-xs font-semibold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Обновить сейчас</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={checkingUpdate}
+                onClick={async () => {
+                  playBambooTapSound();
+                  setCheckingUpdate(true);
+                  setUpdateMsg(null);
+                  const result = await checkForPwaUpdate();
+                  setCheckingUpdate(false);
+                  if (result === 'updated') {
+                    setUpdateReady(true);
+                    setUpdateMsg('Найдена новая версия! Нажми «Обновить сейчас» — дневник и рецепты сохранятся.');
+                  } else if (result === 'offline') {
+                    setUpdateMsg('Сейчас нет интернета — проверь, когда появится сеть.');
+                  } else if (result === 'up-to-date') {
+                    setUpdateMsg('У тебя уже самая свежая версия «Мидори».');
+                  } else {
+                    setUpdateMsg('Автообновление активно — просто обнови страницу при появлении сети.');
+                  }
+                }}
+                className="min-h-[44px] px-4 py-2 rounded-xl border border-stone-300 dark:border-stone-700 text-xs font-medium text-[#1E211E] dark:text-[#EFECE6] hover:bg-stone-200/60 dark:hover:bg-stone-800 inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 disabled:opacity-60 transition-colors"
+              >
+                <RefreshCw className={`w-4 h-4 text-[#4B754A] dark:text-[#85AD84] ${checkingUpdate ? 'animate-spin' : ''}`} />
+                <span>{checkingUpdate ? 'Проверяем...' : 'Проверить обновление'}</span>
+              </button>
+            )}
+          </div>
+          {updateMsg && (
+            <p className="mt-2.5 text-xs font-medium text-[#4B754A] dark:text-[#85AD84]">
+              {updateMsg}
+            </p>
+          )}
         </div>
 
         {statusMsg && (
