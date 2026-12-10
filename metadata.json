@@ -1,0 +1,6 @@
+{
+  "name": "Мидори — питание, баланс и движение",
+  "description": "Персональный офлайн-дневник для мягкого снижения и удержания веса, заботы о холестерине, японских и китайских рецептов и домашней разминки.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
